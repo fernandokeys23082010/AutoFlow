@@ -2,7 +2,10 @@ let sessionToken='',revision=0,queue=Promise.resolve(),conflict=false
 const connected=!!(SUPA.url&&SUPA.key)
 async function api(path,method='GET',body){
  let r=await fetch(SUPA.url+path,{method,headers:{apikey:SUPA.key,...(sessionToken?{Authorization:'Bearer '+sessionToken}:{}),'Content-Type':'application/json',Prefer:'return=representation'},body:body?JSON.stringify(body):undefined})
- if(!r.ok)throw Error('Falha de acesso')
+ if(!r.ok){
+ const info=await r.json().catch(()=>({}))
+ throw Object.assign(new Error('Falha de acesso'),{code:info.error_code||info.code,status:r.status})
+ }
  return r.json()
 }
 function save(){
@@ -15,7 +18,25 @@ function save(){
  }).catch(()=>{conflict=true;document.querySelector('#app').inert=true;modal('Alterações não sincronizadas','<p>A sessão expirou, houve falha de rede ou outra tela alterou os dados. Salve uma cópia antes de recarregar.</p>'+button('Baixar cópia','backup()')+button('Recarregar','location.reload()','secondary'));$('.close').remove();$('#modal').onclick=null})
 }
 function backup(){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='oficina-'+today()+'.json';a.click()}
-async function login(e){e.preventDefault();try{
+function authMessage(err){
+ if(err.status===429||err.code==='over_email_send_rate_limit')return 'Limite de tentativas atingido. Procure o último e-mail de confirmação, inclusive no spam. Aguarde antes de tentar novamente.'
+ return ({email_not_confirmed:'Falta confirmar seu e-mail. Abra o link mais recente na caixa de entrada ou no spam. Depois volte aqui e clique em Entrar.',invalid_credentials:'E-mail ou senha incorretos. Confira os dados e tente entrar novamente.',weak_password:'Escolha uma senha mais forte.',user_already_exists:'Cadastro existente. Use Entrar.',email_address_invalid:'Confira o endereço de e-mail.'})[err.code]||(err instanceof TypeError?'Não foi possível conectar ao serviço. Confira a conexão e tente novamente.':'O serviço não conseguiu concluir a solicitação. Tente novamente mais tarde.')
+}
+async function resend(button){
+ const email=button.form.elements.email
+ if(!email.reportValidity())return
+ button.disabled=true
+ const msg=$('#msg')
+ msg.textContent='Solicitando confirmação…'
+ try{await api('/auth/v1/resend','POST',{type:'signup',email:email.value.trim()});msg.textContent='Solicitação recebida. Se o cadastro estiver pendente, confira seu e-mail e o spam. Após confirmar, volte aqui e clique em Entrar.'}
+ catch(err){msg.textContent=authMessage(err)}
+ finally{setTimeout(()=>button.disabled=false,60000)}
+}
+async function login(e){e.preventDefault();const form=e.target
+ if(form.dataset.busy)return
+ form.dataset.busy='1'
+ $('#msg').textContent='Verificando acesso…'
+ try{
  let signup=e.submitter?.value==='signup'
  let data=await api(signup?'/auth/v1/signup':'/auth/v1/token?grant_type=password','POST',Object.fromEntries(new FormData(e.target)))
  if(!data.access_token){$('#msg').textContent='Confira o e-mail de confirmação. Depois de confirmar, volte a esta página e clique em Entrar.';return}
@@ -23,10 +44,11 @@ async function login(e){e.preventDefault();try{
  let [row]=await api('/rest/v1/oficina_dados?select=dados,revisao')
  db=row?.dados||seed();revision=row?.revisao||0;openApp()
  if(!row&&localStorage.getItem('oficina-v1'))modal('Dados locais encontrados','<p>Deseja copiar os registros deste navegador para a conta que acabou de acessar? A cópia local será mantida.</p>'+button('Importar registros','importLocal()')+button('Agora não','closeModal()','secondary'))
- }catch{sessionToken='';toast('Verifique o acesso e a configuração do banco.')}}
+ }catch(err){const message=sessionToken?'Login aceito, mas não foi possível carregar os dados da oficina. Tente novamente.':authMessage(err);sessionToken='';if($('#msg'))$('#msg').textContent=message;else toast(message)}
+ finally{delete form.dataset.busy}}
 function importLocal(){if(revision)return;db=JSON.parse(localStorage.getItem('oficina-v1'));closeModal();save();render()}
 function start(){
- if(connected){db=seed();$('#app').innerHTML=`<main class="access"><section><div class="brand"><span class="mark"><i></i><i></i><i></i></span>AutoFlow</div><h1>Sua oficina em perfeito funcionamento.</h1><p>Ordens de serviço, veículos e estoque de peças.</p></section><form onsubmit="login(event)"><h2>Acesse sua oficina</h2><label class="form-label">E-mail</label><input class="input" name="email" type="email" required autocomplete="email"><label class="form-label">Senha</label><input class="input" name="password" type="password" required minlength="8" autocomplete="current-password"><button class="button app-primary wide">Entrar</button><button value="signup" class="button secondary wide">Criar conta</button><p id="msg" role="status">No primeiro acesso, informe seu e-mail e uma senha com pelo menos 8 caracteres e clique em Criar conta.</p></form></main>`;return}
+ if(connected){db=seed();$('#app').innerHTML=`<main class="access"><section><div class="brand"><span class="mark"><i></i><i></i><i></i></span>AutoFlow</div><h1>Sua oficina em perfeito funcionamento.</h1><p>Ordens de serviço, veículos e estoque de peças.</p></section><form onsubmit="login(event)"><h2>Acesse sua oficina</h2><label class="form-label">E-mail</label><input class="input" name="email" type="email" required autocomplete="email"><label class="form-label">Senha</label><input class="input" name="password" type="password" required minlength="8" autocomplete="current-password"><button class="button app-primary wide">Entrar</button><button value="signup" class="button secondary wide">Criar conta</button><button type="button" class="button text-btn wide" onclick="resend(this)">Reenviar confirmação</button><p id="msg" role="status">No primeiro acesso, informe seu e-mail e uma senha com pelo menos 8 caracteres e clique em Criar conta.</p></form></main>`;return}
  openApp(location.hash.slice(5)||'ordens')
 }
 const find=(list,id)=>list.find(x=>x.id===id),owner=id=>find(db.customers,id)?.name||'',carLabel=c=>c.plate+' · '+c.model,clean=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,''),osNo=o=>'OS '+String(o.no).padStart(4,'0')
