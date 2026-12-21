@@ -56,14 +56,14 @@ function customers(){return head('Clientes','Cadastre o responsável pelo veícu
 function editForm(title,fields,submit){modal(title,'<form><div class="form-grid">'+fields+'</div>'+formActions()+'</form>');$('.dialog form').onsubmit=e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target));for(let k in f)f[k]=f[k].trim();if(submit(f)===false)return;save();closeModal();render();toast('Cadastro salvo.')}}
 function customerForm(id){let c=find(db.customers,id)||{};editForm(id?'Editar cliente':'Novo cliente',field('Nome','name',c.name,'text','required')+field('Telefone','phone',c.phone,'tel')+field('E-mail','email',c.email,'email')+field('CPF ou CNPJ (opcional)','doc',c.doc),f=>{if(!f.name)return false;if(id)Object.assign(c,f);else db.customers.push({...f,id:uid()})})}
 function selectField(label,name,list,selected,change=''){return '<label><span class="form-label">'+label+'</span><select required class="input" name="'+name+'" onchange="'+change+'"><option value="">Selecione</option>'+list.map(([id,t])=>'<option value="'+id+'" '+(id===selected?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label>'}
-function carsPage(){return head('Veículos','Consulte o histórico por placa ou proprietário.',button('+ Novo veículo','carForm()'))+panel('Veículos cadastrados','',searchBox('Buscar placa, modelo ou cliente...')+table(['Placa','Marca e modelo','Ano','Cliente','Ordens',''],db.cars.filter(c=>matches(c.plate,c.model,owner(c.customer))).map(c=>tr(esc(c.plate),esc([c.brand,c.model].filter(Boolean).join(' ')),esc(c.year),esc(owner(c.customer)),db.orders.filter(o=>o.car.id===c.id).length,rowAction('Editar',"carForm('"+c.id+"')")+' '+rowAction('Histórico',"historyCar('"+c.id+"')")))))}
-function historyCar(id){modal('Histórico do veículo',orderTable(db.orders.filter(o=>o.car.id===id)))}
+function carsPage(){return head('Veículos','Consulte o histórico por placa ou proprietário.',button('+ Novo veículo','carForm()'))+panel('Veículos cadastrados','',searchBox('Buscar placa, modelo ou cliente...')+table(['Placa','Marca e modelo','Ano','Cliente','Ordens',''],db.cars.filter(c=>matches(c.plate,c.model,owner(c.customer))).map(c=>tr(esc(c.plate),esc([c.brand,c.model].filter(Boolean).join(' ')),esc(c.year),esc(owner(c.customer)),db.orders.filter(o=>(o.cars||[o.car]).some(v=>v.id===c.id)).length,rowAction('Editar',"carForm('"+c.id+"')")+' '+rowAction('Histórico',"historyCar('"+c.id+"')")))))}
+function historyCar(id){modal('Histórico do veículo',orderTable(db.orders.filter(o=>(o.cars||[o.car]).some(v=>v.id===id))))}
 function carForm(id,customer){if(!db.customers.length)return customerForm();let c=find(db.cars,id)||{};editForm(id?'Editar veículo':'Novo veículo',selectField('Cliente','customer',db.customers.map(x=>[x.id,x.name]),c.customer||customer)+field('Placa','plate',c.plate,'text','required maxlength="10"')+field('Marca','brand',c.brand)+field('Carro / modelo','model',c.model,'text','required')+field('Ano','year',c.year,'number','min="1886" max="2100"')+field('Cor','color',c.color),f=>{f.plate=clean(f.plate);if(!f.model||!f.plate||db.cars.some(v=>v.plate===f.plate&&v.id!==id)){toast('Confira o modelo e a placa. A placa deve ser única.');return false}if(id)Object.assign(c,f);else db.cars.push({...f,id:uid()})})}
 function ordersPage(){
- let active=db.orders.filter(x=>!x.done)
- return head('Ordens de serviço','Acompanhe os carros da entrada à entrega.',button('+ Nova ordem','newOrder()'))+'<div class="metrics">'+metric('Em aberto',active.length,'Veículos em atendimento','◷')+metric('Concluídas',db.orders.length-active.length,'Ordens finalizadas','✓')+metric('Valor em aberto',brl(active.reduce((s,x)=>s+x.total,0)),'Peças e mão de obra','$')+metric('Peças para repor',low().length,'No mínimo ou abaixo','◈')+'</div>'+panel('Histórico da oficina','', '<div class="toolbar">'+searchBox('Buscar OS, cliente ou placa...')+'<div class="actions">'+['Todas','Abertas','Concluídas'].map((s,i)=>rowAction(s,"filter='"+(i?s:'todos')+"';render()")).join('')+'</div></div>'+orderTable(db.orders.filter(o=>matches(osNo(o),o.client.name,carLabel(o.car))&&(filter==='todos'||o.done===(filter==='Concluídas')))),filter==='todos'?'':tag(filter))
+ let active=db.orders.filter(x=>!x.done&&!x.cancelled)
+ return head('Ordens de serviço','Acompanhe os carros da entrada à entrega.',button('+ Nova ordem','newOrder()'))+'<div class="metrics">'+metric('Em aberto',active.length,'Veículos em atendimento','◷')+metric('Concluídas',db.orders.filter(x=>x.done).length,'Ordens finalizadas','✓')+metric('Valor em aberto',brl(active.reduce((s,x)=>s+x.total,0)),'Peças e mão de obra','$')+metric('Peças para repor',low().length,'No mínimo ou abaixo','◈')+'</div>'+panel('Histórico da oficina','', '<div class="toolbar">'+searchBox('Buscar OS, cliente ou placa...')+'<div class="actions">'+['Todas','Abertas','Concluídas'].map((s,i)=>rowAction(s,"filter='"+(i?s:'todos')+"';render()")).join('')+'</div></div>'+orderTable(db.orders.filter(o=>matches(osNo(o),o.client.name,...(o.cars||[o.car]).map(carLabel))&&(filter==='todos'||!o.cancelled&&!!o.done===(filter==='Concluídas')))),filter==='todos'?'':tag(filter))
 }
-function orderTable(list){return table(['Ordem','Cliente','Veículo','Total','Situação',''],list.map(o=>tr('<b>'+osNo(o)+'</b><br>'+dateBR(o.date),esc(o.client.name),esc(carLabel(o.car)),brl(o.total),tag(o.done?'Finalizado':'Em andamento',o.done?'':'warn'),rowAction('Ver OS',"viewOrder('"+o.id+"')"))),'Nenhuma ordem encontrada. Use “Nova ordem” para iniciar um atendimento.')}
+function orderTable(list){return table(['Ordem','Cliente','Veículo','Total','Situação',''],list.map(o=>tr('<b>'+osNo(o)+'</b><br>'+dateBR(o.date),esc(o.client.name),(o.cars||[o.car]).map(v=>esc(carLabel(v))).join('<br>'),brl(o.total),tag(o.cancelled?'Cancelada':o.delivered?'Entregue':o.done?'Finalizado':'Em andamento',o.done?'':'warn'),rowAction('Ver OS',"viewOrder('"+o.id+"')"))),'Nenhuma ordem encontrada. Use “Nova ordem” para iniciar um atendimento.')}
 function addPart(item={}){
  let el=document.createElement('div');el.className='partline';el.dataset.price=item.price??'';el.dataset.id=item.id||''
  el.innerHTML=selectField('Peça','part',db.products.map(p=>[p.id,p.name+' · '+brl(p.price)+' · '+p.stock+' un.']),item.id,'calc()')+field('Quantidade','qty',item.qty||1,'number','required min="1" step="1"')+'<button type="button" aria-label="Remover peça" class="icon-btn" onclick="this.parentNode.remove();calc()">×</button>'
@@ -85,86 +85,205 @@ function completeOrder(id){
 }
 function settings(){return head('Configurações','Dados exibidos na impressão da ordem.')+panel('Identificação da oficina','', '<form onsubmit="event.preventDefault();db.name=this.elements.empresa.value;db.contact=this.elements.contato.value;save();render()">'+field('Nome da oficina','empresa',db.name,'text','required')+field('CNPJ, endereço e telefone','contato',db.contact)+'<br><br><button class="button app-primary">Salvar</button></form><br>'+button('Baixar cópia dos dados','backup()','secondary')+(connected?button('Sair','location.reload()','secondary'):'<p>Armazenamento local neste navegador.</p>'))}
 
-function newOrder(id){
- const old=find(db.orders,id)||{}
- if(old.done)return
- let customer=old.client,vehicle=old.car
- modal(id?'Editar '+osNo(old):'Nova ordem de serviço',`
- <div class="stepsOS">${['Cliente','Veículo','Serviço'].map((t,i)=>`<button type="button"><span>${i+1}</span>${t}</button>`).join('')}</div>
- <section id="customerStep">
- <label class="form-label" for="lookup">Procurar cliente</label>
- <input class="input" id="lookup" type="search" placeholder="Nome, telefone, CPF ou CNPJ">
- <div class="optionsOS" id="people"></div>
- <details><summary>+ Cadastrar cliente</summary><form class="form-grid" id="personForm">
- ${field('Nome','name','','text','required')+field('Telefone','phone','','tel')+field('E-mail','email','','email')+field('CPF ou CNPJ','doc')}
- <button class="button app-primary full">Cadastrar e continuar</button></form></details></section>
- <section hidden id="vehicleStep"><h3 id="who"></h3><div id="garage" class="optionsOS"></div>
- <form id="vehicleForm"><h3>Cadastrar veículo</h3><div class="form-grid">
- ${field('Carro / modelo','model','','text','required')+field('Placa','plate','','text','required maxlength="10"')+field('Cor','color','','text','required')+field('Quilometragem (opcional)','km','','number','min="0"')+field('Marca do veículo','brand','','text','required')}
- </div><div class="modal-actions"><button class="button app-primary">Cadastrar e continuar</button></div></form></section>
- <form hidden id="osform"><div id="chosen" class="notice"></div><div class="form-grid">
- ${field('Data de entrada','date',old.date||today(),'date','required')+field('Técnico responsável','tech',old.tech,'text','required')+selectField('Status','state',[['active','Em andamento'],['done','Finalizado']],'active')+field('Quilometragem (opcional)','reading',old.km,'number','min="0"')}
- <label class="full"><span class="form-label">Serviços e diagnóstico</span><textarea class="input" name="service" required>${esc(old.service)}</textarea></label>
- ${field('Mão de obra (R$)','labor',old.labor||0,'number','min="0" step=".01" required')}
- </div><h3>Peças</h3><div id="parts"></div>
- ${db.products.length?'<button type="button" class="icon-btn" onclick="addPart()">+ Adicionar peça</button>':'<p class="subtle">Nenhuma peça cadastrada no estoque.</p>'}
- <div class="cart-total">Total <span id="sum"></span></div>
- <div class="form-grid"><label class="private"><span class="form-label">Observação interna · somente o dono</span><textarea rows="3" name="internal" class="input" placeholder="Não aparece na impressão">${esc(old.internal)}</textarea></label>
- <label><span class="form-label">Observações na nota do cliente</span><textarea rows="3" name="notes" class="input">${esc(old.notes??old.issue)}</textarea></label></div>
- <p class="subtle">Ao finalizar, as peças são descontadas do estoque e a OS fica fechada para edição.</p>
- <div class="modal-actions"><button class="button secondary">Salvar OS</button><button value="print" class="button app-primary">Salvar e imprimir A4</button></div></form>`)
- const box=$('.dialog');box.classList.add('wizard')
- const tabs=[...box.querySelectorAll('.stepsOS button')],pages=[$('#customerStep'),$('#vehicleStep'),$('#osform')]
- function go(index){
-  pages.forEach((p,i)=>{p.hidden=i!==index;tabs[i].disabled=i===1&&!customer||i===2&&!vehicle;tabs[i].classList.toggle('current',index===i);tabs[i].onclick=()=>go(i)})
+const money=n=>Math.round(n*100)/100
+function costLine(l){return money(l.qty*l.price-(l.discount||0))}
+function totals(o){
+ const subtotal=money(o.items.reduce((n,l)=>n+costLine(l),0))
+ const total=money(subtotal+num(o.extra)-num(o.discount))
+ return {subtotal,total}
+}
+function finish(o,deliver){
+ const used=new Map()
+ for(const l of o.items.filter(l=>l.kind==='part'))used.set(l.id,(used.get(l.id)||0)+l.qty)
+ if(o.done||o.cancelled||[...used].some(([id,q])=>!(find(db.products,id)?.stock>=q)))return false
+ used.forEach((q,id)=>find(db.products,id).stock-=q)
+ o.done=true;o.delivered=deliver;o.end=today();o.closed=new Date().toLocaleString('pt-BR');return true
+}
+const localClock=()=>today()+'T'+new Date().toTimeString().slice(0,5)
+function newOrder(id,step=id?2:0){
+ const prior=find(db.orders,id)
+ if(prior?.done||prior?.cancelled)return viewOrder(id)
+ let o=prior?structuredClone(prior):{id:uid(),no:db.next,date:today(),opened:localClock(),cars:[],items:[],total:0}
+ if(!o.cars){o.cars=[{...o.car,km:o.km,tech:o.tech,notes:o.notes??o.issue,internal:o.internal}];o.items=o.items.map(l=>({...l,kind:'part',vehicle:o.car.id}));if(o.service||o.labor)o.items.push({kind:'service',name:o.service||'Mão de obra',qty:1,price:o.labor||0,vehicle:o.car.id})}
+ let index=0,dirty=false
+ const labels=['Cliente','Veículos','Serviços / Produtos','Pagamentos']
+ modal('AutoFlow · '+osNo(o),'<div id="studio"></div>')
+ const box=$('.dialog'),root=$('#studio')
+ box.classList.add('studio')
+ $('#modal').onclick=null
+ const exit=()=>{if(!dirty||confirm('Descartar as alterações ainda não salvas?')){closeModal();render();return true}}
+ box.querySelector('.close').onclick=exit
+ box.onkeydown=e=>{if(e.key==='Escape'){e.stopPropagation();exit()}}
+ const act=(label,fn,cls='secondary')=>'<button type="button" class="button small '+cls+'" data-fn="'+fn+'">'+label+'</button>'
+ const val=form=>Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]))
+ const bind=(key,fn)=>{root.querySelectorAll('[data-fn="'+key+'"]').forEach(b=>b.onclick=fn)}
+ const rows=(arr,fn)=>arr.map(fn).join('')
+ const area=(name,title,v)=>'<label><span class="form-label">'+title+'</span><textarea class="input" name="'+name+'">'+esc(v)+'</textarea></label>'
+ function pop(title,body,submit,label='Confirmar'){
+  const d=document.createElement('dialog');d.className='aux'
+  d.innerHTML='<form><div class="panel-head"><h3>'+title+'</h3><button type="button" class="close" aria-label="Fechar">×</button></div>'+body+(submit?'<div class="modal-actions"><button class="button app-primary">'+label+'</button></div>':'')+'<div class="err" role="alert"></div></form>'
+  box.append(d);d.querySelector('.close').onclick=()=>d.close();d.onclose=()=>d.remove();d.onkeydown=e=>e.stopPropagation()
+  d.querySelector('form').onsubmit=e=>{e.preventDefault();const err=submit?.(val(e.target));if(typeof err==='string')d.querySelector('.err').textContent=err;else d.close()}
+  d.showModal();return d
+ }
+ function draw(s=step){
+  step=s;const c=o.client,v=o.cars[index]
+  root.innerHTML=`<nav class="tabs4">${rows(labels,(l,i)=>'<button class="'+(i===s?'on':'')+'" '+((i===1&&!c||i>1&&!v)?'disabled':'')+'>'+l+'</button>')}</nav>
+   <div class="barinfo"><b>${esc(c?.name||'Nova ordem de serviço')}</b><span>${esc(c?.phone||'')}</span><span>Abertura · ${dateBR(o.date)} ${esc(o.opened?.slice(11)||'')}</span><span>${esc(v?carLabel(v):'')}</span></div>
+   <div id="stage"></div>
+   <div class="osfoot"><div>Total da OS <strong id="grand"></strong></div><div class="actions">${act('Imprimir','print')+act('Opções','options')+act('WhatsApp','share')+act('Salvar OS','save','app-primary')}</div></div>`
+  root.querySelectorAll('.tabs4 button').forEach((b,i)=>b.onclick=()=>draw(i))
+  const stage=$('#stage')
+  if(s===0){
+   stage.innerHTML=`<h3>Identificação do cliente</h3><div class="fields">${field('Número da OS','number',o.no,'text','readonly')+field('Data e hora de abertura','opened',o.opened||o.date+'T08:00','datetime-local','required')}<label><span class="form-label">Pesquisar cliente</span><input type="search" class="input" id="lookup" placeholder="Nome, documento ou telefone"></label></div>
+   <div id="people" class="optionsOS"></div>${act('+ Novo cliente','newclient')}${c?'<div class="notice">'+[c.name,c.doc,c.email,c.phone,c.whatsapp].filter(Boolean).map(esc).join(' · ')+'</div>':''}
+   <div class="toolbar">${selectField('Local do serviço','local',[['Interno','Interno'],['Externo','Externo']],o.local||'Interno')}${c?act('Continuar para veículos','next','app-primary'):''}</div>`
+   stage.querySelector('[name=opened]').oninput=e=>{o.opened=e.target.value;o.date=o.opened.slice(0,10);dirty=true}
+   stage.querySelector('[name=local]').onchange=e=>{o.local=e.target.value;dirty=true}
+   function choose(x){if(o.cars.length&&x.id!==c?.id)return toast('Remova os veículos antes de trocar o cliente.');o.client={...x};dirty=true;draw(1)}
+   const norm=x=>String(x||'').normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g,'')
+   function search(){
+    const q=norm($('#lookup').value),list=db.customers.filter(x=>[x.name,x.phone,x.email,x.doc,x.whatsapp].some(y=>norm(y).includes(q)))
+    $('#people').innerHTML=rows(list,x=>'<button><b>'+esc(x.name)+'</b>'+esc(x.phone)+'</button>')||'Nenhum cliente encontrado.'
+    $('#people').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>choose(list[i]))
+   }
+   $('#lookup').oninput=search;search();bind('next',()=>draw(1))
+   bind('newclient',()=>pop('Cadastrar cliente',field('Nome','name','','text','required')+field('Telefone','phone')+field('WhatsApp','whatsapp')+field('E-mail','email','','email')+field('CPF ou CNPJ','doc'),f=>{if(!f.name)return 'Informe o nome.';f.id=uid();db.customers.push(f);save();choose(f)},'Cadastrar e selecionar'))
+  }
+  if(s===1){
+   const garage=db.cars.filter(x=>x.customer===c.id)
+   stage.innerHTML=`<div class="split"><form id="caradd"><h3>Veículo do cliente</h3>${selectField('Cadastro','registered',[['new','Novo veículo'],...garage.map(x=>[x.id,carLabel(x)])],'new')}
+    <div class="form-grid">${field('Placa','plate','','text','required maxlength="10"')+field('Carro / modelo','model','','text','required')+field('Marca','brand','','text','required')+field('Cor','color','','text','required')+field('KM atual (opcional)','km','','number','min="0"')+field('Ano','year','','number','min="1886"')}</div>
+    <details><summary>Campos personalizados</summary>${area('custom','Informações adicionais do veículo','')}</details><label><input type="checkbox" name="remember" checked> Salvar no cadastro do cliente</label>
+    <div class="modal-actions"><button class="button app-primary">Adicionar à OS</button></div></form>
+    <div><h3>Veículos da ordem</h3>${table(['Placa','Modelo','Marca',''],o.cars.map((x,i)=>tr(esc(x.plate),esc(x.model),esc(x.brand),act('Remover','remove'+i))))}${v?act('Serviços e produtos','next','app-primary'):''}</div></div>`
+   const car=$('#caradd')
+   car.elements.registered.onchange=e=>{const x=find(garage,e.target.value)||{};for(let k of ['plate','model','brand','color','km','year','custom'])car.elements[k].value=x[k]??''}
+   car.onsubmit=e=>{e.preventDefault();let {registered,remember,...f}=val(car);f.plate=clean(f.plate)
+    if(!f.plate||!f.model||!f.brand||!f.color||o.cars.some(x=>x.plate===f.plate)||db.cars.some(x=>x.plate===f.plate&&x.id!==registered))return toast('Confira os campos e se a placa já está cadastrada.')
+    f.id=registered==='new'?uid():registered;f.customer=c.id
+    if(remember){if(registered==='new')db.cars.push({...f});else Object.assign(find(db.cars,f.id),f);save()}
+    o.cars.push(f);index=o.cars.length-1;dirty=true;draw(2)}
+   o.cars.forEach((x,i)=>bind('remove'+i,()=>{if(o.items.some(l=>l.vehicle===x.id))return toast('Remova primeiro os itens deste carro.');o.cars.splice(i,1);index=0;dirty=true;draw()}))
+   bind('next',()=>draw(2))
+  }
+  if(s===2){
+   const catalog=[...db.products,...(db.jobs||[])]
+   stage.innerHTML=`<div class="toolbar">${selectField('Veículo em atendimento','current',o.cars.map(x=>[x.id,carLabel(x)]),v.id)+act('+ Outro veículo','another')}</div>
+   <div id="info" class="fields">${field('Técnico responsável','tech',v.tech)+selectField('Status','status',[['open','Abertura'],['work','Em andamento'],['ready','Serviço finalizado']],v.status||'work')+field('KM atual','km',v.km,'number','min="0"')+area('internal','Anotações internas · privadas',v.internal)+area('diagnosis','Diagnóstico e solução',v.diagnosis)+area('notes','Observações na nota',v.notes)}</div>
+   <div class="toolbar">${act('Fotos ('+(v.photos||[]).length+')','photos')+act('Desfazer alterações','undo')}</div>
+   <form id="lineform"><h3>Produtos e serviços</h3><div class="fields">${field('Pesquisar cadastro','lookupItem','','search','list="catOS" placeholder="Nome ou código"')}<datalist id="catOS">${rows(catalog,x=>'<option value="'+esc(x.name+' · '+(x.sku||x.id))+'">')}</datalist>
+   ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque']],'service')+field('Descrição','name','','text','required')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')+field('Técnico do item','tech',v.tech)}</div>
+   <div class="toolbar"><b id="preview"></b><div class="actions">${act('+ Novo produto ou serviço','create')}${act('Limpar','clear')}<button class="button app-primary small">Adicionar item</button></div></div></form>
+   <div id="listed"></div><div class="modal-actions">${act('Continuar para pagamentos','next','app-primary')}</div>`
+   stage.querySelector('[name=current]').onchange=e=>{index=o.cars.findIndex(x=>x.id===e.target.value);draw()}
+   const original=structuredClone(v)
+   $('#info').oninput=e=>{v[e.target.name]=e.target.value;dirty=true}
+   bind('undo',()=>{o.cars[index]=original;draw()});bind('another',()=>draw(1));bind('next',()=>draw(3))
+   bind('photos',()=>{let d=pop('Fotos internas','<input type="file" accept="image/*"><div class="pics"></div>')
+    const show=()=>{const list=d.querySelector('.pics');list.replaceChildren();(v.photos||[]).forEach((src,i)=>{const img=new Image();img.src=src;const b=document.createElement('button');b.type='button';b.textContent='Remover';b.onclick=()=>{v.photos.splice(i,1);dirty=true;show()};list.append(img,b)})}
+    show();d.querySelector('input').onchange=async e=>{try{const img=await createImageBitmap(e.target.files[0]),canvas=document.createElement('canvas'),scale=Math.min(1,900/Math.max(img.width,img.height));canvas.width=img.width*scale;canvas.height=img.height*scale;canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);(v.photos??=[]).push(canvas.toDataURL('image/jpeg',.7));dirty=true;show()}catch{d.querySelector('.err').textContent='Imagem inválida.'}}
+    d.addEventListener('close',()=>draw())})
+   const line=$('#lineform'),a=line.elements
+   const lookup=()=>catalog.find(x=>x.name+' · '+(x.sku||x.id)===a.lookupItem.value)
+   function preview(){$('#preview').textContent='Total do item · '+brl(num(a.qty.value)*num(a.price.value)-num(a.discount.value))}
+   a.lookupItem.oninput=()=>{let x=lookup();if(x){a.name.value=x.name;a.price.value=x.price;a.kind.value=x.sku?'part':'service'}}
+   line.oninput=preview;preview();bind('clear',()=>{line.reset();preview()})
+   bind('create',()=>pop('Novo cadastro',selectField('Tipo','kind',[['part','Peça'],['service','Serviço']],'part')+field('Nome','name','','text','required')+field('Código da peça','sku')+field('Estoque inicial','stock',0,'number','min="0"')+field('Preço','price',0,'number','min="0" step=".01" required'),f=>{
+    if(!f.name)return 'Informe o nome.'
+    if(f.kind==='part'&&(!f.sku||db.products.some(x=>x.sku.toLowerCase()===f.sku.toLowerCase())))return 'Informe um código exclusivo para a peça.'
+    let x={id:uid(),name:f.name,price:num(f.price)}
+    if(f.kind==='part')db.products.push(Object.assign(x,{stock:num(f.stock),sku:f.sku,min:1,cost:0,category:'Peças'}));else(db.jobs??=[]).push(x)
+    save();catalog.push(x);a.lookupItem.value=x.name+' · '+(x.sku||x.id);a.lookupItem.oninput();preview()}))
+   line.onsubmit=e=>{e.preventDefault();const f=val(line),x=lookup()
+    if(f.kind==='part'&&!x?.sku)return toast('Selecione uma peça cadastrada pelo nome ou código.')
+    const l={...f,id:x?.id||uid(),qty:num(f.qty),price:num(f.price),discount:num(f.discount),vehicle:v.id}
+    if(!l.name||costLine(l)<0)return toast('Confira a descrição e o desconto.')
+    o.items.push(l);dirty=true;line.reset();preview();list()}
+   function list(){
+    $('#listed').innerHTML=rows(['part','service'],kind=>'<h3>'+(kind==='part'?'Produtos':'Serviços')+'</h3><input class="search" type="search" placeholder="Filtrar itens">'+table(['Descrição','Técnico','Qtd.','Preço','Desconto','Total',''],o.items.map((l,i)=>l.vehicle===v.id&&l.kind===kind?tr(esc(l.name),esc(l.tech),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)),act('Remover','drop'+i)):'').filter(Boolean)))
+    $('#listed').querySelectorAll('input').forEach(input=>input.oninput=()=>input.nextElementSibling.querySelectorAll('tbody tr').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(input.value.toLowerCase())))
+    o.items.forEach((l,i)=>bind('drop'+i,()=>{o.items.splice(i,1);dirty=true;list()}));update()
+   }list()
+  }
+  if(s===3){
+   const payments=db.transactions.filter(t=>t.orderId===o.id)
+   stage.innerHTML=`<details><summary>Adicionais da ordem</summary><div class="fields">${field('Descrição do adicional','extraName',o.extraName)+field('Valor adicional (R$)','extra',o.extra||0,'number','min="0" step=".01"')}</div></details>
+   <div class="toolbar"><h3>Pagamentos</h3><div class="actions">${act('Aplicar desconto','discount')+act('+ Adicionar pagamento','pay','app-primary')}</div></div>
+   ${table(['Forma','Data','Valor','Parcelas'],payments.map(t=>tr(esc(t.method),dateBR(t.date),brl(t.value),t.installments||1)),'Nenhum pagamento registrado.')}
+   <div class="summary-strip"><div><small>Peças e serviços</small><strong>${brl(totals(o).subtotal)}</strong></div><div><small>Desconto geral</small><strong>${brl(o.discount)}</strong></div><div><small>Recebido</small><strong>${brl(received(o))}</strong></div><div><small>Falta pagar</small><strong id="balance"></strong></div></div>
+   <h3>Encerramento</h3><div class="toolbar">${act('Cancelar OS','cancel','danger')+act('Finalizar OS','finish')+act('Finalizar e entregar','deliver','app-primary')}</div>`
+   stage.querySelector('[name=extraName]').oninput=e=>{o.extraName=e.target.value;dirty=true}
+   stage.querySelector('[name=extra]').oninput=e=>{o.extra=money(num(e.target.value));dirty=true;update()}
+   bind('discount',()=>pop('Desconto geral',field('Valor em reais','discount',o.discount||0,'number','min="0" step=".01" required'),f=>{if(num(f.discount)>money(totals(o).subtotal+num(o.extra)-received(o)))return 'Desconto acima do saldo.';o.discount=num(f.discount);dirty=true;draw()}))
+   bind('pay',async()=>{if(due(o)<=0)return toast('Não há saldo a receber.');if(await commit())paymentForm(o.id)})
+   bind('cancel',cancel)
+   for(const k of ['finish','deliver'])bind(k,async()=>{if(confirm('Fechar a OS e descontar as peças do estoque?')&&await commit(k))viewOrder(o.id)})
+  }
+  function update(){Object.assign(o,totals(o));$('#grand').textContent=brl(o.total);if($('#balance'))$('#balance').textContent=brl(due(o))}
+  update()
+  async function commit(mode){
+   if(box.inert)return false
+   update()
+   if(!o.client||!o.date){draw(0);toast('Selecione o cliente e informe a abertura.');return false}
+   if(!o.cars.length){draw(1);toast('Adicione um veículo.');return false}
+   if(o.extra<0||due(o)<0){toast('Confira o adicional, o desconto e o saldo.');return false}
+   if(mode&&o.cars.some(x=>!x.tech?.trim())){toast('Informe o técnico de cada veículo.');return false}
+   if(mode&&!finish(o,mode==='deliver')){toast('Estoque insuficiente para finalizar.');return false}
+   o.car=o.cars[0];o.km=o.car.km;o.tech=o.car.tech;o.internal=o.cars.map(x=>x.internal).filter(Boolean).join('\n')
+   o.cars.forEach(x=>{let car=find(db.cars,x.id);if(car&&x.km)car.km=x.km})
+   if(find(db.orders,o.id))db.orders=db.orders.map(x=>x.id===o.id?structuredClone(o):x)
+   else{db.orders.unshift(structuredClone(o));db.next++}
+   box.inert=true;save();await queue;if(conflict)return false;dirty=false;box.inert=false;render();return true
+  }
+  function cancel(){
+   if(received(o))return toast('Não é possível cancelar uma ordem com recebimentos.')
+   if(!confirm('Cancelar esta ordem?'))return
+   const saved=find(db.orders,o.id)
+   if(saved){saved.cancelled=true;saved.closed=new Date().toLocaleString('pt-BR');save()}
+   closeModal();render()
+  }
+  bind('save',async()=>{if(await commit())viewOrder(o.id)})
+  bind('print',async()=>{if(await commit())printMenu(o)})
+  bind('share',async()=>{if(await commit())shareMenu(o)})
+  bind('options',()=>{
+   let d=pop('Opções da ordem','<div class="form-grid">'+['Ocorrências','Cadastro do cliente','Veículos do cliente','Ordens do cliente','Listagem de OS','Nova OS','Cancelar OS'].map((t,i)=>act(t,'opt'+i)).join('')+'</div>')
+   ;[()=>pop('Ocorrências internas',area('log','Histórico da ordem',o.log),f=>{o.log=f.log;dirty=true},'Aplicar'),()=>draw(0),()=>c?draw(1):draw(0),()=>pop('Ordens do cliente',table(['Ordem','Data','Total'],db.orders.filter(x=>x.client.id===c?.id).map(x=>tr(osNo(x),dateBR(x.date),brl(x.total))))),exit,()=>{if(exit())newOrder()},cancel].forEach((fn,i)=>bind('opt'+i,()=>{d.close();fn()}))
+  })
   box.scrollTop=0
  }
- const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'')
- function options(root,list,label,choose,empty){
-  root.replaceChildren()
-  if(!list.length)root.textContent=empty
-  list.forEach(item=>{let b=document.createElement('button');b.type='button';b.innerHTML=label(item);b.onclick=()=>choose(item);root.append(b)})
+ draw(step)
+}
+function printMenu(o){
+ const markup=selectField('Documento','title',[['os','Ordem de serviço'],['quote','Orçamento']],'os')+selectField('Papel','size',[['A4','A4'],['duas','A4 · duas vias'],['58','Térmica 58 mm'],['80','Térmica 80 mm']],'A4')
+ modal('Impressão',markup+'<div class="modal-actions"><button class="button secondary" id="labels">Imprimir identificadores</button><button class="button app-primary" id="printNow">Imprimir</button></div>')
+ function run(labels){
+  let size=$('[name=size]').value,title=$('[name=title]').value==='quote'?'Orçamento':'Ordem de serviço'
+  document.getElementById('outOS')?.remove();const output=document.createElement('div');output.id='outOS'
+  const thermal=['58','80'].includes(size)
+  output.className=thermal?'roll':size==='duas'?'twice':''
+  if(thermal)output.style.width=(Number(size)-7)+'mm'
+  const copy=labels?(o.cars||[o.car]).map(v=>'<article class="labelOS"><b>'+osNo(o)+'</b><br>'+esc(o.client.name)+'<br>'+esc(carLabel(v))+'</article>').join(''):receipt(o).replace('Ordem de serviço',title)
+  output.innerHTML='<style>@media print{@page{size:'+(thermal?'auto;margin:2mm':'A4;margin:10mm')+'}body>*:not(#outOS){display:none!important}#outOS{display:block!important}}</style>'+copy.repeat(size==='duas'?2:1)
+  document.body.append(output);window.addEventListener('afterprint',()=>output.remove(),{once:true});window.print()
  }
- function search(){
-  const q=norm($('#lookup').value)
-  options($('#people'),db.customers.filter(c=>[c.name,c.doc,c.phone,c.email].some(v=>norm(v||'').includes(q))),c=>'<b>'+esc(c.name)+'</b><small>'+esc(c.phone||c.email||'')+'</small>',pickCustomer,'Nenhum cliente encontrado.')
+ $('#labels').onclick=()=>run(true);$('#printNow').onclick=()=>run(false)
+}
+function shareMenu(o){
+ modal('Compartilhar pelo WhatsApp',selectField('Documento','title',[['os','Ordem de serviço'],['quote','Orçamento']],'os')+field('WhatsApp com DDD','phone',o.client.whatsapp||o.client.phone,'tel')+'<p>Revise a mensagem no WhatsApp antes de enviar.</p><button class="button app-primary" id="shareNow">Abrir WhatsApp</button>')
+ $('#shareNow').onclick=()=>{
+  let n=$('[name=phone]').value.replace(/\D/g,'')
+  if(n.length===10||n.length===11)n='55'+n
+  if(!/^55\d{10,11}$/.test(n))return toast('Informe um número brasileiro com DDD.')
+  let doc=document.createElement('div');doc.innerHTML=receipt(o);doc.querySelectorAll('td,th').forEach(x=>x.append(' | '));doc.querySelectorAll('tr,p,h3,.cart-total').forEach(x=>x.append('\n'))
+  window.open('https://wa.me/'+n+'?text='+encodeURIComponent(doc.textContent.replace('Ordem de serviço',$('[name=title]').value==='quote'?'Orçamento':'Ordem de serviço')),'_blank','noopener,noreferrer')
  }
- function pickCustomer(c){
-  if(customer?.id!==c.id)vehicle=null
-  customer=c;$('#who').textContent=c.name
-  options($('#garage'),db.cars.filter(v=>v.customer===c.id),v=>'<b>'+esc(carLabel(v))+'</b><small>'+esc(v.color)+'</small>',pickVehicle,'Nenhum veículo cadastrado para este cliente.')
-  go(1)
- }
- function pickVehicle(v){
-  if(vehicle?.id!==v.id)$('#osform').elements.reading.value=v.km||''
-  vehicle=v;$('#chosen').textContent=customer.name+' · '+carLabel(v)+' · '+(v.color||'');go(2)
- }
- function values(form){return Object.fromEntries([...new FormData(form)].map(([k,v])=>[k,v.trim()]))}
- $('#lookup').oninput=search
- $('#personForm').onsubmit=e=>{e.preventDefault();let c=values(e.target);if(!c.name)return toast('Informe o nome.');c.id=uid();db.customers.push(c);save();search();e.target.reset();pickCustomer(c)}
- $('#vehicleForm').onsubmit=e=>{e.preventDefault();let v=values(e.target);v.plate=clean(v.plate)
- if(!v.model||!v.color||!v.brand||!v.plate)return toast('Confira os dados do veículo.')
- if(db.cars.some(x=>x.plate===v.plate))return toast('Placa já cadastrada. Selecione o veículo no cadastro do proprietário.')
- v.id=uid();v.customer=customer.id;db.cars.push(v);save();e.target.reset();pickCustomer(customer);pickVehicle(v)}
- const form=$('#osform');form.oninput=calc
- form.onsubmit=async e=>{
-  e.preventDefault()
-  if(form.dataset.busy)return
-  const f=values(form),items=lines(),print=e.submitter?.value==='print'
-  if(!f.tech||!f.service)return toast('Informe o técnico e o serviço.')
-  if(new Set(items.map(i=>i.id)).size!==items.length)return toast('Agrupe as quantidades da mesma peça.')
-  let o={id:id||uid(),no:old.no||db.next,client:{...customer},car:{...vehicle},date:f.date,km:f.reading,tech:f.tech,internal:f.internal,notes:f.notes,service:f.service,labor:num(f.labor),items,total:amount(num(f.labor),items),done:false}
-  if(o.total<received(o))return toast('O total é inferior ao valor já recebido.')
-  if(f.state==='done'&&!settle(o))return toast('Estoque insuficiente. Confira as quantidades.')
-  if(id)db.orders=db.orders.map(x=>x.id===id?o:x);else{db.next++;db.orders.unshift(o)}
-  if(f.reading!=='')find(db.cars,vehicle.id).km=f.reading
-  form.dataset.busy='1';form.inert=true;save();await queue;if(conflict)return
-  query='';filter='todos';render();viewOrder(o.id);if(print)printOrder()
- }
- search();(old.items||[]).forEach(i=>addPart(i));calc()
- if(id){pickCustomer(customer);pickVehicle(vehicle)}else go(0)
 }
 function receipt(o){
+ if(!o.cars)return legacyReceipt(o)
+ return '<article class="paper"><h3>'+esc(db.name)+'</h3>'+esc(db.contact)+'<p>Ordem de serviço · '+osNo(o)+' · '+(o.cancelled?'Cancelada':o.delivered?'Entregue':o.done?'Finalizada':'Em andamento')+'<br>Entrada '+dateBR(o.date)+' '+esc(o.opened?.slice(11))+' · '+esc(o.local||'Interno')+(o.closed?' · Fechamento '+esc(o.closed):'')+'</p><b>Cliente</b><p>'+[o.client.name,o.client.phone,o.client.doc,o.client.email].filter(Boolean).map(esc).join(' · ')+'</p>'+o.cars.map(v=>'<b>'+esc(carLabel(v))+'</b><p>'+[v.color,v.km&&v.km+' km',v.tech&&'Técnico: '+v.tech].filter(Boolean).map(esc).join(' · ')+'</p>'+table(['Descrição','Qtd.','Unitário','Desc.','Total'],o.items.filter(l=>l.vehicle===v.id).map(l=>tr(esc(l.name),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)))))+'<p style="white-space:pre-wrap">'+[v.diagnosis,v.notes].filter(Boolean).map(esc).join('\n')+'</p>').join('')+'<p>Adicional '+esc(o.extraName)+' '+brl(o.extra)+' · Desconto geral '+brl(o.discount)+'</p><div class="cart-total">Total <span>'+brl(o.total)+'</span></div><div class="sign">Assinatura do cliente</div><small>Documento sem valor fiscal.</small></article>'
+}
+function legacyReceipt(o){
  const c=o.client,v=o.car
  return `<article class="paper"><h3>${esc(db.name)}</h3>${esc(db.contact)}
  <p>Ordem de serviço · ${osNo(o)} · ${o.done?'Finalizado':'Em andamento'}<br>Entrada em ${dateBR(o.date)} · Técnico responsável: ${esc(o.tech||'—')}</p>
@@ -178,23 +297,24 @@ function receipt(o){
 function viewOrder(id){
  const o=find(db.orders,id)
  modal(osNo(o),receipt(o)+(o.internal?'<details class="private"><summary>Observação interna · somente o dono</summary><p style="white-space:pre-wrap">'+esc(o.internal)+'</p></details>':'')+
- '<div class="modal-actions">'+(o.done?'':button('Editar',"newOrder('"+id+"')",'secondary')+button('Finalizar',"completeOrder('"+id+"')",'secondary'))+button('Imprimir A4','printOrder()','secondary')+button('Pagamentos',"paymentForm('"+id+"')")+'</div>')
+ '<div class="modal-actions">'+(o.done||o.cancelled?'':button('Editar',"newOrder('"+id+"')",'secondary')+button('Encerramento',"newOrder('"+id+"',3)",'secondary'))+button('Imprimir','printMenu(find(db.orders,\''+id+'\'))','secondary')+button('WhatsApp','shareMenu(find(db.orders,\''+id+'\'))','secondary')+button('Pagamentos',"paymentForm('"+id+"')")+'</div>')
  $('.dialog').style.maxWidth='780px'
 }
 function printOrder(){window.print()}
 const received=o=>Math.round(db.transactions.filter(t=>t.orderId===o.id).reduce((sum,t)=>sum+t.value,0)*100)/100
-const due=o=>Math.round((o.total-received(o))*100)/100
+const due=o=>o.cancelled?0:Math.round((o.total-received(o))*100)/100
 function payments(){
- const list=db.orders.filter(o=>matches(osNo(o),o.client.name,carLabel(o.car)))
- return head('Pagamentos','Registre os recebimentos de cada ordem de serviço.')+'<div class="metrics">'+metric('Recebido',brl(db.orders.reduce((s,o)=>s+received(o),0)),'Entradas no financeiro','$')+metric('A receber',brl(db.orders.reduce((s,o)=>s+due(o),0)),'Saldo das ordens','◷')+'</div>'+panel('Ordens de serviço','',searchBox('Buscar cliente, OS ou placa...')+table(['Ordem','Cliente','Placa','Total','Recebido','Saldo','Situação',''],list.map(o=>tr(osNo(o),esc(o.client.name),esc(o.car.plate),brl(o.total),brl(received(o)),brl(due(o)),due(o)?tag(received(o)?'Parcial':'Pendente','warn'):tag('Quitado'),rowAction(due(o)?'Receber':'Histórico',"paymentForm('"+o.id+"')")))))
+ const list=db.orders.filter(o=>!o.cancelled&&matches(osNo(o),o.client.name,...(o.cars||[o.car]).map(carLabel)))
+ return head('Pagamentos','Registre os recebimentos de cada ordem de serviço.')+'<div class="metrics">'+metric('Recebido',brl(db.orders.reduce((s,o)=>s+received(o),0)),'Entradas no financeiro','$')+metric('A receber',brl(db.orders.reduce((s,o)=>s+due(o),0)),'Saldo das ordens','◷')+'</div>'+panel('Ordens de serviço','',searchBox('Buscar cliente, OS ou placa...')+table(['Ordem','Cliente','Placa','Total','Recebido','Saldo','Situação',''],list.map(o=>tr(osNo(o),esc(o.client.name),(o.cars||[o.car]).map(v=>esc(v.plate)).join('<br>'),brl(o.total),brl(received(o)),brl(due(o)),due(o)?tag(received(o)?'Parcial':'Pendente','warn'):tag('Quitado'),rowAction(due(o)?'Receber':'Histórico',"paymentForm('"+o.id+"')")))))
 }
-function paymentForm(id){
+function paymentForm(id){if(find(db.orders,id).cancelled)return toast('Ordem cancelada.')
+
  const o=find(db.orders,id),balance=due(o)
- modal('Pagamentos · '+osNo(o),'<p>'+esc(o.client.name)+' · '+esc(o.car.plate)+'</p>'+table(['Data','Forma','Valor'],db.transactions.filter(t=>t.orderId===id).map(t=>tr(dateBR(t.date),esc(t.method),brl(t.value))),'Nenhum recebimento registrado.')+'<div class="cart-total">Saldo <span>'+brl(balance)+'</span></div>'+(balance?'<form id="pay">'+field('Valor recebido (R$)','value',balance,'number','min="0.01" step="0.01" required max="'+balance+'"')+field('Data do pagamento','date',today(),'date','required')+selectField('Forma de pagamento','method',['Pix','Dinheiro','Débito','Crédito','Transferência','Outro'].map(x=>[x,x]),'Pix')+'<p class="subtle">Registre apenas o valor já recebido. A entrada será lançada no Financeiro.</p>'+formActions('Registrar pagamento')+'</form>':'<p>Sem saldo pendente.</p>')+rowAction('Ver ordem',"viewOrder('"+id+"')"))
+ modal('Pagamentos · '+osNo(o),'<p>'+esc(o.client.name)+' · '+esc(o.car.plate)+'</p>'+table(['Data','Forma','Valor'],db.transactions.filter(t=>t.orderId===id).map(t=>tr(dateBR(t.date),esc(t.method)+' · '+(t.installments||1)+'x',brl(t.value))),'Nenhum recebimento registrado.')+'<div class="cart-total">Saldo <span>'+brl(balance)+'</span></div>'+(balance?'<form id="pay">'+field('Valor recebido (R$)','value',balance,'number','min="0.01" step="0.01" required max="'+balance+'"')+field('Parcelas','installments',1,'number','required min="1" max="120"')+field('Data do pagamento','date',today(),'date','required')+selectField('Forma de pagamento','method',['Pix','Dinheiro','Débito','Crédito','Transferência','Outro'].map(x=>[x,x]),'Pix')+'<p class="subtle">Registre apenas o valor já recebido. A entrada será lançada no Financeiro.</p>'+formActions('Registrar pagamento')+'</form>':'<p>Sem saldo pendente.</p>')+rowAction('Ver ordem',"viewOrder('"+id+"')"))
  if(balance)$('#pay').onsubmit=async e=>{
   e.preventDefault();let form=e.target,f=Object.fromEntries(new FormData(form)),value=num(f.value)
   if(form.inert||value<=0||value>due(o))return
-  form.inert=true;db.transactions.unshift({id:uid(),orderId:id,desc:osNo(o)+' · '+o.client.name+' · '+f.method,date:f.date,method:f.method,type:'entrada',value})
+  form.inert=true;db.transactions.unshift({id:uid(),orderId:id,installments:num(f.installments),desc:osNo(o)+' · '+o.client.name+' · '+f.method,date:f.date,method:f.method,type:'entrada',value})
   save();await queue;if(conflict)return;closeModal();openApp('pagamentos');toast('Recebimento registrado no Financeiro.')
  }
 }
