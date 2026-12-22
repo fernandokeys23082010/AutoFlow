@@ -143,6 +143,7 @@ function mechanicForm(index){
   if(!osNorm(f.name)||names.some((n,i)=>i!==index&&osNorm(n)===osNorm(f.name))){toast('Informe um nome que ainda não esteja cadastrado.');return false}
   if(old){
    if(osNorm(old)!==osNorm(f.name))(db.archivedMechanics??=[]).push(old)
+   for(const r of [...(db.payRules||[]),...(db.wageSettlements||[])])if(osNorm(r.name)===osNorm(old))r.name=f.name
    names[index]=f.name
    for(const o of db.orders.filter(o=>!o.done&&!o.cancelled)){
     for(const v of [...(o.cars||[]),o.car])if(v&&osNorm(v.message||v.mechanic||v.tech)===osNorm(old)){
@@ -214,10 +215,10 @@ function openOSFilter(anchor,dates){
    })
    content=`<div class="os-row"><button type="button" class="icon-btn" data-shift="-1" aria-label="Mês anterior">‹</button><b>${month.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})}</b><button type="button" class="icon-btn" data-shift="1" aria-label="Próximo mês">›</button></div>
    <div class="os-grid">${'DSTQQSS'.split('').map(d=>'<b>'+d+'</b>').join('')}${'<span></span>'.repeat(month.getDay())}${days.join('')}</div><small>Data de abertura · <span id="marked">${draft.size}</span> dia(s) marcado(s)</small>`
-  }else content='<b>Filtrar ordens</b>'+field('Cliente','client',osCriteria.client)+field('Veículo','vehicle',osCriteria.vehicle,'text','placeholder="Placa, marca ou modelo"')+field('Mecânico','mechanic',osCriteria.mechanic)
+  }else content='<b>Filtrar ordens</b>'+field('Cliente','client',osCriteria.client)+field('Veículo','vehicle',osCriteria.vehicle,'text','placeholder="Placa, marca ou modelo"')+(typeof mechanicSelect==='function'?mechanicSelect(osCriteria.mechanic):field('Mecânico','mechanic',osCriteria.mechanic))
   pop.innerHTML='<form>'+content+'<div class="os-row os-end"><button type="button" class="icon-btn" id="clearOS">Limpar</button><button class="button small app-primary">Aplicar</button></div></form>'
   pop.querySelector('form').onsubmit=e=>{e.preventDefault();apply()}
-  $('#clearOS').onclick=()=>{draft.clear();pop.querySelectorAll('input').forEach(el=>el.value='');apply()}
+  $('#clearOS').onclick=()=>{draft.clear();pop.querySelectorAll('input,select').forEach(el=>el.value='');apply()}
   pop.querySelectorAll('[data-shift]').forEach(b=>b.onclick=()=>{month.setMonth(month.getMonth()+Number(b.dataset.shift));draw()})
   pop.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{
    const d=b.dataset.day
@@ -889,10 +890,10 @@ function paymentStatus(o){
 function payments(){
  const active=db.orders.filter(o=>!o.cancelled&&!o.removedFromPayments)
  const grossReceived=money(active.reduce((s,o)=>s+received(o),0))
- const wages=typeof generalPay==='function'?generalPay():money((db.mechanicPayments||[]).reduce((s,p)=>s+p.value,0))
+ const wages=typeof wageGroups==='function'?generalPay():0
  const removed=filter==='Removidas'
  const list=db.orders.filter(o=>!o.cancelled&&!!o.removedFromPayments===removed&&matches(osNo(o),o.client.name,...(o.cars||[o.car]).map(carLabel)))
- return head('Pagamentos','Registre os recebimentos de cada ordem de serviço.')+'<div class="metrics">'+metric('Recebido',brl(grossReceived),'Recebimentos das ordens ativas','$')+metric('A receber',brl(active.reduce((s,o)=>s+due(o),0)),'Saldo das ordens ativas','◷')+metric('Pagamentos gerais',brl(wages),'Mecânicos · todos os períodos','−')+metric('Saldo líquido',brl(money(grossReceived-wages)),'Recebido menos pagamentos dos mecânicos','=')+'</div>'+panel('Ordens de serviço','','<div class="toolbar">'+searchBox('Buscar cliente, OS ou placa...')+rowAction(removed?'Voltar para pagamentos':'Removidas',removed?"filter='todos';render()":"filter='Removidas';render()")+'</div>'+table(['Ordem','Cliente','Placa','Total','Recebido','Saldo','Situação',''],list.map(o=>tr(osNo(o),esc(o.client.name),(o.cars||[o.car]).map(v=>esc(v.plate)).join('<br>'),brl(o.total),brl(received(o)),brl(due(o)),paymentStatus(o),'<div class="actions">'+(removed?'':rowAction(due(o)?'Receber':'Histórico',"paymentForm('"+o.id+"')"))+rowAction(removed?'Restaurar':'Remover',"togglePaymentList('"+o.id+"')")+'</div>'))))
+ return head('Pagamentos','Registre os recebimentos de cada ordem de serviço.')+'<div class="metrics">'+metric('Recebido',brl(grossReceived),'Recebimentos das ordens ativas','$')+metric('A receber',brl(active.reduce((s,o)=>s+due(o),0)),'Saldo das ordens ativas','◷')+metric('Pagamentos gerais',brl(wages),'Mecânicos · pagos e a pagar','−')+metric('Saldo líquido',brl(money(grossReceived-wages)),'Recebido menos pagamentos dos mecânicos','=')+'</div>'+panel('Ordens de serviço','','<div class="toolbar">'+searchBox('Buscar cliente, OS ou placa...')+rowAction(removed?'Voltar para pagamentos':'Removidas',removed?"filter='todos';render()":"filter='Removidas';render()")+'</div>'+table(['Ordem','Cliente','Placa','Total','Recebido','Saldo','Situação',''],list.map(o=>tr(osNo(o),esc(o.client.name),(o.cars||[o.car]).map(v=>esc(v.plate)).join('<br>'),brl(o.total),brl(received(o)),brl(due(o)),paymentStatus(o),'<div class="actions">'+(removed?'':rowAction(due(o)?'Receber':'Histórico',"paymentForm('"+o.id+"')"))+rowAction(removed?'Restaurar':'Remover',"togglePaymentList('"+o.id+"')")+'</div>'))))
 }
 async function togglePaymentList(id){
  const order=find(db.orders,id)
