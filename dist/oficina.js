@@ -180,7 +180,7 @@ function newOrder(id,step=id?2:0){
    <div id="info" class="fields">${field('Técnico responsável','tech',v.tech)+selectField('Status','status',[['open','Abertura'],['work','Em andamento'],['ready','Serviço finalizado']],v.status||'work')+field('KM atual','km',v.km,'number','min="0"')+area('internal','Anotações internas · privadas',v.internal)+area('diagnosis','Diagnóstico e solução',v.diagnosis)+area('notes','Observações na nota',v.notes)}</div>
    <div class="toolbar">${act('Fotos ('+(v.photos||[]).length+')','photos')+act('Desfazer alterações','undo')}</div>
    <form id="lineform"><h3>Produtos e serviços</h3><div class="fields">${field('Pesquisar cadastro','lookupItem','','search','list="catOS" placeholder="Nome ou código"')}<datalist id="catOS">${rows(catalog,x=>'<option value="'+esc(x.name+' · '+(x.sku||x.id))+'">')}</datalist>
-   ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque']],'service')+field('Fornecedor (opcional)','supplier','','text','placeholder="Autopeça de origem"')+field('Descrição (opcional)','name')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')+field('Técnico do item','tech',v.tech)}</div>
+   ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque']],'service')+field('Fornecedor (opcional)','supplier','','text','placeholder="Autopeça de origem"')+field('Descrição (opcional)','itemDescription','','text','placeholder="Pode deixar em branco"')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')+field('Técnico do item','tech',v.tech)}</div>
    <div class="toolbar"><b id="preview"></b><div class="actions">${act('+ Novo produto ou serviço','create')}${act('Limpar','clear')}<button class="button app-primary small">Adicionar item</button></div></div></form>
    <div id="listed"></div><div class="modal-actions">${act('Continuar para pagamentos','next','app-primary')}</div>`
    stage.querySelector('[name=current]').onchange=e=>{index=o.cars.findIndex(x=>x.id===e.target.value);draw()}
@@ -192,16 +192,18 @@ function newOrder(id,step=id?2:0){
     show();d.querySelector('input').onchange=async e=>{try{const img=await createImageBitmap(e.target.files[0]),canvas=document.createElement('canvas'),scale=Math.min(1,900/Math.max(img.width,img.height));canvas.width=img.width*scale;canvas.height=img.height*scale;canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);(v.photos??=[]).push(canvas.toDataURL('image/jpeg',.7));dirty=true;show()}catch{d.querySelector('.err').textContent='Imagem inválida.'}}
     d.addEventListener('close',()=>draw())})
    const line=$('#lineform'),a=line.elements
+   a.itemDescription.required=false
+   a.itemDescription.setCustomValidity('')
    const lookup=()=>catalog.find(x=>x.name+' · '+(x.sku||x.id)===a.lookupItem.value)
    function preview(){$('#preview').textContent='Total do item · '+brl(num(a.qty.value)*num(a.price.value)-num(a.discount.value))}
-   a.lookupItem.oninput=()=>{let x=lookup();if(x){a.name.value=x.name;a.price.value=x.price;a.kind.value=x.sku?'part':'service'}}
+   a.lookupItem.oninput=()=>{let x=lookup();if(x){a.itemDescription.value=x.name;a.price.value=x.price;a.kind.value=x.sku?'part':'service'}}
    function syncKind(){
     const external=a.kind.value==='external'
     a.supplier.closest('label').hidden=!external
     a.supplier.disabled=!external
     a.lookupItem.disabled=external
     if(external)a.lookupItem.value=''
-    a.name.placeholder=external?'Ex.: filtro de óleo comprado sob encomenda':''
+    a.itemDescription.placeholder=external?'Ex.: filtro de óleo comprado sob encomenda':'Pode deixar em branco'
    }
    a.kind.onchange=syncKind
    line.oninput=preview;preview();syncKind();bind('clear',()=>{line.reset();syncKind();preview()})
@@ -213,7 +215,7 @@ function newOrder(id,step=id?2:0){
     save();catalog.push(x);a.kind.value=f.kind;syncKind();a.lookupItem.value=x.name+' · '+(x.sku||x.id);a.lookupItem.oninput();preview()}))
    line.onsubmit=e=>{e.preventDefault();const f=val(line),x=lookup()
     if(f.kind==='part'&&!x?.sku)return toast('Selecione uma peça cadastrada pelo nome ou código.')
-    const l={...f,name:f.name.trim()||x?.name||(f.kind==='external'?'Peça externa':'Serviço'),id:x?.id||uid(),qty:num(f.qty),price:num(f.price),discount:num(f.discount),vehicle:v.id}
+    const l={...f,name:(f.itemDescription||"").trim()||x?.name||(f.kind==='external'?'Peça externa':'Serviço'),id:x?.id||uid(),qty:num(f.qty),price:num(f.price),discount:num(f.discount),vehicle:v.id}
     if(costLine(l)<0)return toast('O desconto não pode ultrapassar o valor do item.')
     o.items.push(l);dirty=true;line.reset();syncKind();preview();list()}
    function list(){
