@@ -143,7 +143,11 @@ function newOrder(id,step=id?2:0){
    function choose(x){if(o.cars.length&&x.id!==c?.id)return toast('Remova os veículos antes de trocar o cliente.');o.client={...x};dirty=true;draw(1)}
    const norm=x=>String(x||'').normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g,'')
    function search(){
-    const q=norm($('#lookup').value),list=db.customers.filter(x=>[x.name,x.phone,x.email,x.doc,x.whatsapp].some(y=>norm(y).includes(q)))
+    const q=norm($('#lookup').value)
+    const results=$('#people')
+    results.hidden=!q
+    if(!q){results.replaceChildren();return}
+    const list=db.customers.filter(x=>[x.name,x.phone,x.email,x.doc,x.whatsapp].some(y=>norm(y).includes(q)))
     $('#people').innerHTML=rows(list,x=>'<button><b>'+esc(x.name)+'</b>'+esc(x.phone)+'</button>')||'Nenhum cliente encontrado.'
     $('#people').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>choose(list[i]))
    }
