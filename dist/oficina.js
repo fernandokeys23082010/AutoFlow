@@ -128,7 +128,16 @@ function ordersPage(){
  let active=visible.filter(x=>!x.done&&!x.cancelled)
  return head('Ordens de serviço','Acompanhe os carros da entrada à entrega.',button('+ Nova ordem','newOrder()'))+'<div class="metrics">'+metric('Em aberto',active.length,'Veículos em atendimento','◷')+metric('Concluídas',visible.filter(x=>x.done).length,'Ordens finalizadas','✓')+metric('Valor em aberto',brl(active.reduce((s,x)=>s+x.total,0)),'Peças e mão de obra','$')+metric('Peças para repor',low().length,'No mínimo ou abaixo','◈')+'</div>'+panel('Histórico da oficina','', '<div class="toolbar">'+searchBox('Buscar OS, cliente ou placa...')+osTools()+'<div class="actions">'+['Todas','Abertas','Concluídas','Removidas'].map((s,i)=>rowAction(s,"filter='"+(i?s:'todos')+"';render()")).join('')+'</div></div>'+orderTable(db.orders.filter(o=>osMatches(o)&&!!o.removedFromHistory===(filter==='Removidas')&&matches(osNo(o),o.client.name,...(o.cars||[o.car]).map(carLabel))&&(filter==='todos'||filter==='Removidas'||!o.cancelled&&!!o.done===(filter==='Concluídas'))),true),filter==='todos'?'':tag(filter))
 }
-function orderTable(list,historyActions=false){return table(['Ordem','Cliente','Veículo','Total','Situação',''],list.map(o=>tr('<b>'+osNo(o)+'</b><br>'+dateBR(o.date),esc(o.client.name),(o.cars||[o.car]).map(v=>esc(carLabel(v))).join('<br>'),brl(o.total),tag(o.cancelled?'Cancelada':o.delivered?'Entregue':o.done?'Finalizado':'Em andamento',o.done?'':'warn'),'<div class="actions">'+rowAction('Ver OS',"viewOrder('"+o.id+"')")+(historyActions?rowAction(o.removedFromHistory?'Restaurar':'Remover',"toggleHistory('"+o.id+"')"):'')+'</div>')),'Nenhuma ordem encontrada. Use “Nova ordem” para iniciar um atendimento.')}
+function laborTotal(order){
+ const isLabor=name=>osNorm(name).replace(/[\s-]+/g,' ')==='mao de obra'
+ if(!order.cars)return !order.service||isLabor(order.service)?num(order.labor):0
+ return money((order.items||[]).reduce((sum,item)=>{
+  if(item.kind!=='service')return sum
+  const title=itemTitle(item)
+  return isLabor(title)?sum+costLine(item):sum
+ },0))
+}
+function orderTable(list,historyActions=false){return table(['Ordem','Cliente','Veículo','Total','Mão de obra','Situação',''],list.map(o=>tr('<b>'+osNo(o)+'</b><br>'+dateBR(o.date),esc(o.client.name),(o.cars||[o.car]).map(v=>esc(carLabel(v))).join('<br>'),brl(o.total),brl(laborTotal(o)),tag(o.cancelled?'Cancelada':o.delivered?'Entregue':o.done?'Finalizado':'Em andamento',o.done?'':'warn'),'<div class="actions">'+rowAction('Ver OS',"viewOrder('"+o.id+"')")+(historyActions?rowAction(o.removedFromHistory?'Restaurar':'Remover',"toggleHistory('"+o.id+"')"):'')+'</div>')),'Nenhuma ordem encontrada. Use “Nova ordem” para iniciar um atendimento.')}
 async function toggleHistory(id){
  const o=find(db.orders,id)
  if(!o||conflict)return
