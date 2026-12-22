@@ -1,14 +1,14 @@
 const $=s=>document.querySelector(s), brl=n=>Number(n||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])), uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,7), today=()=>new Date().toLocaleDateString('sv-SE'), dateBR=s=>new Date(s+'T12:00:00').toLocaleDateString('pt-BR'), num=n=>Number(n)||0;
 const seed=()=>({name:'GarageOS',products:[],customers:[],cars:[],orders:[],sales:[],transactions:[],next:1});
-let db=JSON.parse(localStorage.getItem('oficina-v1')||'null')||seed(),page='ordens',cart={},query='',filter='todos',cartCustomer='',cartPayment='Pix',toastTimer;
+let db=JSON.parse(localStorage.getItem('oficina-v1')||'null')||seed(),page='inicio',cart={},query='',filter='todos',cartCustomer='',cartPayment='Pix',toastTimer;
 function toast(s){$('#toast').textContent=s;$('#toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),3000)}
-const nav=[['ordens','▤','Ordens de serviço'],['clientes','♙','Clientes'],['carros','◉','Veículos'],['produtos','◈','Estoque de peças'],['pecas','▦','Peças cadastradas'],['servicos','⚒','Serviços cadastrados'],['pagamentos','◫','Pagamentos'],['financeiro','$','Financeiro'],['pdv','▦','Venda de peças'],['vendas','▤','Vendas'],['relatorios','▥','Relatórios'],['catalogo','▧','Catálogo'],['configuracoes','⚙','Configurações']];
+const nav=[['inicio','⌂','Início'],['ordens','▤','Ordens de serviço'],['clientes','♙','Clientes'],['carros','◉','Veículos'],['produtos','◈','Estoque de peças'],['pecas','▦','Peças cadastradas'],['servicos','⚒','Serviços cadastrados'],['pagamentos','◫','Pagamentos'],['financeiro','$','Financeiro'],['pdv','▦','Venda de peças'],['vendas','▤','Vendas'],['relatorios','▥','Relatórios'],['catalogo','▧','Catálogo'],['configuracoes','⚙','Configurações']];
 const titleOf=p=>nav.find(x=>x[0]===p)?.[2]||'Visão geral';
-function openApp(p='ordens'){if(!nav.some(n=>n[0]===p))p='ordens';location.hash='app/'+p;showApp(p)}
+function openApp(p='inicio'){if(!nav.some(n=>n[0]===p))p='inicio';location.hash='app/'+p;showApp(p)}
 function showApp(p){page=p;query='';filter='todos';$('#landing').hidden=true;$('#app').hidden=false;render();window.scrollTo(0,0)}
 function home(){location.hash='inicio';$('#app').hidden=true;$('#landing').hidden=false;window.scrollTo(0,0)}
 window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#app/')){const p=location.hash.slice(5);if(nav.some(n=>n[0]===p)&&($('#app').hidden||p!==page))showApp(p)}else if(!$('#app').hidden){openApp()}});
-function render(){if(connected&&!sessionToken)return;const content=({pecas:registeredItems,servicos:registeredItems,pagamentos:payments,ordens:ordersPage,carros:carsPage,dashboard:dashboard,pdv:pdv,vendas:salesPage,produtos:products,financeiro:finance,clientes:customers,relatorios:reports,catalogo:catalog,configuracoes:settings}[page]||dashboard)();$('#app').innerHTML='<div class="app-shell"><aside class="sidebar" id="sidebar"><a class="brand" href="#app/ordens" onclick="openApp()"><span class="mark"><i></i><i></i><i></i></span><span>GarageOS<span class="brand-dot">.</span><small>OFICINA</small></span></a><div class="workspace"><div id="sidebarLogo" style="flex:none">'+workshopLogo(true)+'</div><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(db.name)+'</strong><small>Oficina mecânica</small></div></div><div class="nav-label">GESTÃO COMERCIAL</div>'+nav.map(n=>'<button class="side-link '+(page===n[0]?'active':'')+'" onclick="openApp(\''+n[0]+'\')"><span>'+n[1]+'</span>'+n[2]+'</button>').join('')+'<div class="sidebar-bottom"><button class="side-link" onclick="openApp()"><span>⌂</span> Ordens de serviço</button></div></aside><div class="app-main"><header class="app-top"><div><button class="mobile-side-toggle" aria-label="Menu" onclick="document.querySelector(\'.sidebar\').classList.toggle(\'open\')">☰</button><span class="crumb">Gestão / '+titleOf(page)+'</span></div><div class="app-top-right">'+workshopLogo()+'</div></header><main class="app-content">'+content+'</main></div></div>'}
+function render(){if(connected&&!sessionToken)return;const content=({inicio:workshopHome,pecas:registeredItems,servicos:registeredItems,pagamentos:payments,ordens:ordersPage,carros:carsPage,dashboard:dashboard,pdv:pdv,vendas:salesPage,produtos:products,financeiro:finance,clientes:customers,relatorios:reports,catalogo:catalog,configuracoes:settings}[page]||dashboard)();$('#app').innerHTML='<div class="app-shell"><aside class="sidebar" id="sidebar"><a class="brand" href="#app/inicio" onclick="openApp()"><span class="mark"><i></i><i></i><i></i></span><span>GarageOS<span class="brand-dot">.</span><small>OFICINA</small></span></a><div class="workspace"><div id="sidebarLogo" style="flex:none">'+workshopLogo(true)+'</div><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(db.name)+'</strong><small>Oficina mecânica</small></div></div><div class="nav-label">GESTÃO COMERCIAL</div>'+nav.map(n=>'<button class="side-link '+(page===n[0]?'active':'')+'" onclick="openApp(\''+n[0]+'\')"><span>'+n[1]+'</span>'+n[2]+'</button>').join('')+'</aside><div class="app-main"><header class="app-top"><div><button class="mobile-side-toggle" aria-label="Menu" onclick="document.querySelector(\'.sidebar\').classList.toggle(\'open\')">☰</button><span class="crumb">Gestão / '+titleOf(page)+'</span></div><div class="app-top-right">'+workshopLogo()+'</div></header><main class="app-content">'+content+'</main></div></div>'}
 const head=(t,sub,btn='')=>'<div class="page-head"><div><h1>'+t+'</h1><p>'+sub+'</p></div>'+btn+'</div>', button=(t,action,cls='app-primary')=>'<button class="button '+cls+'" onclick="'+action+'">'+t+'</button>', metric=(t,v,n,ic)=>'<div class="metric"><div class="metric-top"><span>'+t+'</span><span class="metric-icon">'+ic+'</span></div><strong>'+v+'</strong><small>'+n+'</small></div>', panel=(title,sub,body,extra='')=>'<section class="panel"><div class="panel-head"><div><h3>'+title+'</h3>'+(sub?'<p>'+sub+'</p>':'')+'</div>'+extra+'</div>'+body+'</section>', table=(headers,rows,empty='Nenhum registro encontrado.')=>'<div class="table-wrap"><table><thead><tr>'+headers.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.join(''):'<tr><td class="empty" colspan="'+headers.length+'">'+empty+'</td></tr>')+'</tbody></table></div>', tr=(...cells)=>'<tr>'+cells.map(c=>'<td>'+c+'</td>').join('')+'</tr>', tag=(text,cls='')=>'<span class="tag '+cls+'">'+text+'</span>', rowAction=(text,action)=>'<button class="icon-btn" onclick="'+action+'">'+text+'</button>';
 function totalSales(){return db.sales.reduce((s,v)=>s+v.total,0)}
 function cash(){return totalSales()+db.transactions.reduce((s,t)=>s+(t.type==='entrada'?t.value:-t.value),0)}
@@ -201,4 +201,42 @@ async function uploadWorkshopLogo(input){
   await setWorkshopLogo(canvas.toDataURL('image/webp',.92))
  }catch{toast('Não foi possível ler a imagem. Escolha outro arquivo.')}
  finally{bitmap?.close()}
+}
+
+function workshopHome(){
+ const icons={
+  clientes:'<circle cx="9" cy="7" r="4"/><path d="M2 21v-2a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v2M16 4a4 4 0 0 1 0 7m2 3q4 1 4 6"/>',
+  carros:'<path d="M3 11l2.6-6h12.8l2.6 6M2 9l2 1h16l2-1M3 11v9h3v-3h12v3h3v-9M6 14h2m8 0h2M6 17H3m15 0h3"/>',
+  produtos:'<path d="M12 2l10 5v10l-10 5-10-5V7zM2 7l10 5 10-5m-10 5v10M7 4.5l10 5V14"/>',
+  ordens:'<rect x="4" y="4" width="16" height="18" rx="3"/><rect x="8" y="2" width="8" height="5" rx="1" fill="white"/><path d="M8 12h8m-8 5h6"/>'
+ }
+ const open=db.orders.filter(o=>!o.removedFromHistory&&!o.cancelled&&!o.done).length
+ const tile=(key,count,label)=>`<button class="home-tile" onclick="openApp('${key}')"><span class="home-icon"><svg width="28" height="28" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true">${icons[key]}</svg><span aria-hidden="true">↗</span></span><strong>${titleOf(key)}</strong><small>${count} ${label}</small></button>`
+ return `<style>
+ .home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;max-width:1250px;margin:0 auto}
+ .home-grid h1{font-size:clamp(25px,3vw,34px);margin:0;overflow-wrap:anywhere}
+ .home-grid button{font:inherit;text-align:left;border-radius:16px;padding:clamp(18px,2.4vw,32px);transition:box-shadow .18s,transform .18s}
+ .home-grid button:hover{box-shadow:0 6px 18px #0001;transform:translateY(-2px)}
+ .home-grid button:focus-visible{outline:3px solid #777;outline-offset:3px}
+ .home-grid h1,.home-new{grid-column:1/-1}
+ .home-new{background:#101010;color:white;display:flex;align-items:center;gap:18px;min-height:145px;border:none;overflow:hidden;position:relative}
+ .home-new b{background:white;color:#111;font:30px/48px Arial;border-radius:12px;width:48px;text-align:center;flex:none}
+ .home-new strong{font-size:clamp(20px,2vw,28px);line-height:1.25;max-width:54%}
+ .home-new svg{position:absolute;right:3%;width:34%;max-height:90%;color:#aaa}
+ .home-tile{background:white;color:#111;border:1px solid #ddd;display:grid;gap:4px}
+ .home-icon{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;font-size:22px;color:#777}
+ .home-icon svg{color:#111}
+ .home-tile strong{font-size:clamp(17px,1.6vw,22px);line-height:1.3}
+ .home-tile small{font-size:14px;color:#555}
+ @media(max-width:600px){.home-grid{gap:10px}.home-new svg{display:none}.home-new strong{max-width:none}.home-new{min-height:108px}.home-grid button{padding:15px}.home-tile small{font-size:12px}}
+ @media(max-width:360px){.home-grid{grid-template-columns:1fr}}
+ </style><div class="home-grid"><h1>${esc(db.name)}</h1>
+ <button class="home-new" onclick="newOrder()"><b aria-hidden="true">+</b><strong>Criar nova ordem de serviço</strong>
+ <svg viewBox="0 0 360 128" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
+ <path id="autoHalf" d="M180 8Q110 8 95 14L69 49 46 43Q26 43 35 53L57 58 45 72 44 105Q45 114 56 114H180M56 114v7h37v-7M180 16L104 19 80 50 180 48M57 67l58 9 10 10-57-5zM180 74h-48l12 31h36M85 57l45 10h50M62 104h44l-5-11H62z"/>
+ <use href="#autoHalf" transform="translate(360 0) scale(-1 1)"/><path d="M150 84h60m-57 9h54" stroke="#666"/></svg></button>
+ ${tile('clientes',db.customers.length,db.customers.length===1?'cliente cadastrado':'clientes cadastrados')}
+ ${tile('carros',db.cars.length,db.cars.length===1?'veículo cadastrado':'veículos cadastrados')}
+ ${tile('produtos',db.products.length,db.products.length===1?'peça cadastrada':'peças cadastradas')}
+ ${tile('ordens',open,open===1?'ordem em aberto':'ordens em aberto')}</div>`
 }
