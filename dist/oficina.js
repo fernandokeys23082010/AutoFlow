@@ -620,10 +620,15 @@ function viewOrder(id){
 function printOrder(){window.print()}
 const received=o=>Math.round(db.transactions.filter(t=>t.orderId===o.id).reduce((sum,t)=>sum+t.value,0)*100)/100
 const due=o=>o.cancelled?0:Math.round((o.total-received(o))*100)/100
+function paymentStatus(o){
+ if(due(o)<=0)return '<span class="tag" style="background:#bbf7d0;color:#14532d;border:1px solid #4ade80">Pago</span>'
+ if(received(o)>0)return tag('Parcial','warn')
+ return '<span class="tag" style="background:#fde047;color:#422006;border:1px solid #eab308">Pendente</span>'
+}
 function payments(){
  const removed=filter==='Removidas'
  const list=db.orders.filter(o=>!o.cancelled&&!!o.removedFromPayments===removed&&matches(osNo(o),o.client.name,...(o.cars||[o.car]).map(carLabel)))
- return head('Pagamentos','Registre os recebimentos de cada ordem de serviço.')+'<div class="metrics">'+metric('Recebido',brl(db.orders.reduce((s,o)=>s+received(o),0)),'Entradas no financeiro','$')+metric('A receber',brl(db.orders.reduce((s,o)=>s+due(o),0)),'Inclui ordens ocultas da lista','◷')+'</div>'+panel('Ordens de serviço','','<div class="toolbar">'+searchBox('Buscar cliente, OS ou placa...')+rowAction(removed?'Voltar para pagamentos':'Removidas',removed?"filter='todos';render()":"filter='Removidas';render()")+'</div>'+table(['Ordem','Cliente','Placa','Total','Recebido','Saldo','Situação',''],list.map(o=>tr(osNo(o),esc(o.client.name),(o.cars||[o.car]).map(v=>esc(v.plate)).join('<br>'),brl(o.total),brl(received(o)),brl(due(o)),due(o)?tag(received(o)?'Parcial':'Pendente','warn'):tag('Quitado'),'<div class="actions">'+(removed?'':rowAction(due(o)?'Receber':'Histórico',"paymentForm('"+o.id+"')"))+rowAction(removed?'Restaurar':'Remover',"togglePaymentList('"+o.id+"')")+'</div>'))))
+ return head('Pagamentos','Registre os recebimentos de cada ordem de serviço.')+'<div class="metrics">'+metric('Recebido',brl(db.orders.reduce((s,o)=>s+received(o),0)),'Entradas no financeiro','$')+metric('A receber',brl(db.orders.reduce((s,o)=>s+due(o),0)),'Inclui ordens ocultas da lista','◷')+'</div>'+panel('Ordens de serviço','','<div class="toolbar">'+searchBox('Buscar cliente, OS ou placa...')+rowAction(removed?'Voltar para pagamentos':'Removidas',removed?"filter='todos';render()":"filter='Removidas';render()")+'</div>'+table(['Ordem','Cliente','Placa','Total','Recebido','Saldo','Situação',''],list.map(o=>tr(osNo(o),esc(o.client.name),(o.cars||[o.car]).map(v=>esc(v.plate)).join('<br>'),brl(o.total),brl(received(o)),brl(due(o)),paymentStatus(o),'<div class="actions">'+(removed?'':rowAction(due(o)?'Receber':'Histórico',"paymentForm('"+o.id+"')"))+rowAction(removed?'Restaurar':'Remover',"togglePaymentList('"+o.id+"')")+'</div>'))))
 }
 async function togglePaymentList(id){
  const order=find(db.orders,id)
