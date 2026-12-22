@@ -53,11 +53,11 @@ async function api(path,method='GET',body,retry=true){
  }
  return r.json()
 }
-function save(){
- if(!connected){localStorage.setItem('oficina-v1',JSON.stringify(db));return}
+function save(profile){
+ if(!connected){if(profile)db.printProfile=profile;localStorage.setItem('oficina-v1',JSON.stringify(db));return}
  const dados=structuredClone(db)
  queue=queue.then(async()=>{if(conflict)return
- let rows=await api('/rest/v1/oficina_dados'+(revision?'?revisao=eq.'+revision:''),revision?'PATCH':'POST',{dados,revisao:revision+1})
+ let rows=await api('/rest/v1/oficina_dados'+(revision?'?revisao=eq.'+revision:''),revision?'PATCH':'POST',{dados,revisao:revision+1,...(profile?{impressao:profile}:{})})
  if(!rows.length)throw Error()
  revision=rows[0].revisao
  }).catch(()=>{conflict=true;document.querySelector('#app').inert=true;modal('Alterações não sincronizadas','<p>A sessão expirou, houve falha de rede ou outra tela alterou os dados. Salve uma cópia antes de recarregar.</p>'+button('Baixar cópia','backup()')+button('Recarregar','location.reload()','secondary'));$('.close').remove();$('#modal').onclick=null})
@@ -280,7 +280,66 @@ function completeOrder(id){
  if(!settle(o))return toast('Confira o estoque. Há peças indisponíveis ou a ordem já foi concluída.')
  save();render();viewOrder(id);toast('Ordem concluída. Estoque atualizado.')
 }
-function settings(){return head('Configurações','Dados exibidos na impressão da ordem.')+panel('Identificação da oficina','', (typeof logoControls==='function'?logoControls():'')+'<form onsubmit="event.preventDefault();db.name=this.elements.empresa.value;db.contact=this.elements.contato.value;save();render()">'+field('Nome da oficina','empresa',db.name,'text','required')+field('CNPJ, endereço e telefone','contato',db.contact)+'<br><br><button class="button app-primary">Salvar</button></form><br>'+button('Baixar cópia dos dados','backup()','secondary')+(connected?button('Sair','signOut()','secondary'):'<p>Armazenamento local neste navegador.</p>'))}
+function pixKind(key){
+ if(!key||key.includes('@'))return 'email'
+ if(key.startsWith('+'))return 'phone'
+ if(/^\d{11}$/.test(key))return 'cpf'
+ if(/^\d{14}$/.test(key))return 'cnpj'
+ return 'random'
+}
+function normalizePix(kind,raw){
+ let key=raw.trim()
+ if(!key)return ''
+ if(kind==='email'){
+  key=key.toLowerCase()
+  if(key.length<=77&&/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(key)&&! /[^!-~]/.test(key))return key
+ }
+ if(kind==='random'&&/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(key))return key.toLowerCase()
+ if(kind==='phone'){
+  key=key.replace(/[()\s-]/g,'')
+  if(/^\d{10,11}$/.test(key))key='+55'+key
+  if(/^55\d{10,11}$/.test(key))key='+'+key
+  if(/^\+[1-9]\d{7,14}$/.test(key))return key
+ }
+ if(kind==='cpf'||kind==='cnpj'){
+  key=key.replace(/[.\/\s-]/g,'')
+  if(/^\d+$/.test(key)&&key.length===(kind==='cpf'?11:14))return key
+ }
+ throw Error('Confira o tipo e o formato da chave Pix.')
+}
+function pixFields(){
+ const key=printProfile.pix||''
+ return '<div class="form-grid" style="margin-top:16px">'+
+ selectField('Tipo de chave Pix','pixKind',[['email','E-mail'],['phone','Telefone'],['cpf','CPF'],['cnpj','CNPJ'],['random','Chave aleatória']],pixKind(key))+
+ field('Chave Pix','pixKey',key,'text','maxlength="77" autocomplete="off" spellcheck="false"')+
+ field('Cidade do recebedor','pixCity',printProfile.city||'','text','maxlength="60"')+
+ '</div><small>Use a chave cadastrada no banco. Deixe a chave em branco para retirar o Pix da impressão A4.</small><div id="pixError" role="alert" style="color:#991b1b"></div>'
+}
+async function saveWorkshop(form){
+ const f=form.elements
+ const city=f.pixCity.value.trim(),name=f.empresa.value.trim()
+ const error=$('#pixError')
+ error.textContent=''
+ let pix
+ try{
+  pix=normalizePix(f.pixKind.value,f.pixKey.value)
+  if(!name)throw Error('Informe o nome da oficina.')
+  if(pix&&!city)throw Error('Informe a cidade do recebedor.')
+  if(pix)pixText(pix,name,city,1,1)
+ }catch(err){error.textContent=err.message;return}
+ if(pix!==(printProfile.pix||'')&&!confirm(pix?'Confirme a chave Pix que aparecerá nas próximas impressões: '+pix:'Retirar a chave e o QR Code das próximas impressões?'))return
+ const profile={...printProfile,pix,city}
+ db.name=name;db.contact=f.contato.value.trim()
+ form.inert=true
+ try{
+  save(profile);await queue
+  if(conflict)return
+  printProfile=profile
+  render();toast('Configurações salvas.')
+ }catch{error.textContent='Não foi possível salvar as configurações.'}
+ finally{form.inert=false}
+}
+function settings(){return head('Configurações','Dados exibidos na impressão da ordem.')+panel('Identificação da oficina','', (typeof logoControls==='function'?logoControls():'')+'<form onsubmit="event.preventDefault();saveWorkshop(this)">'+field('Nome da oficina','empresa',db.name,'text','required')+field('CNPJ, endereço e telefone','contato',db.contact)+pixFields()+'<br><br><button class="button app-primary">Salvar</button></form><br>'+button('Baixar cópia dos dados','backup()','secondary')+(connected?button('Sair','signOut()','secondary'):'<p>Armazenamento local neste navegador.</p>'))}
 
 const money=n=>Math.round(n*100)/100
 function costLine(l){return money(l.qty*l.price-(l.discount||0))}
@@ -615,13 +674,13 @@ function newOrder(id,step=id?2:0){
  }
  draw(step)
 }
-let printProfile={}
+let printProfile=connected?{}:(db.printProfile||{})
 function pixText(key,merchant,city,amount,no){
  const ascii=(s,n)=>String(s).normalize('NFD').replace(/[^a-zA-Z0-9 ]/g,'').trim().toUpperCase().slice(0,n)
  const field=(id,s)=>id+String(s.length).padStart(2,'0')+s
  const value=money(amount).toFixed(2)
  const name=ascii(merchant,25),town=ascii(city,15)
- if(!name||!town||!/^\S+@\S+\.\S+$/.test(key)||/[^!-~]/.test(key)||key.length>77||!/^\d{1,10}\.\d{2}$/.test(value)||Number(value)<=0)throw Error('Pix inválido')
+ if(!name||!town||(!key||normalizePix(pixKind(key),key)!==key)||/[^!-~]/.test(key)||key.length>77||!/^\d{1,10}\.\d{2}$/.test(value)||Number(value)<=0)throw Error('Pix inválido')
  const payload='000201'+field('26',field('00','br.gov.bcb.pix')+field('01',key))+'520400005303986'+field('54',value)+'5802BR'+field('59',name)+field('60',town)+field('62',field('05','OS'+ascii(no,22).replace(/ /g,'')))+'6304'
  let crc=65535
  for(const c of payload){
