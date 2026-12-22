@@ -2,13 +2,13 @@ const $=s=>document.querySelector(s), brl=n=>Number(n||0).toLocaleString('pt-BR'
 const seed=()=>({name:'GarageOS',products:[],customers:[],cars:[],orders:[],sales:[],transactions:[],next:1});
 let db=JSON.parse(localStorage.getItem('oficina-v1')||'null')||seed(),page='ordens',cart={},query='',filter='todos',cartCustomer='',cartPayment='Pix',toastTimer;
 function toast(s){$('#toast').textContent=s;$('#toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),3000)}
-const nav=[['ordens','▤','Ordens de serviço'],['clientes','♙','Clientes'],['carros','◉','Veículos'],['produtos','◈','Estoque de peças'],['pagamentos','◫','Pagamentos'],['financeiro','$','Financeiro'],['pdv','▦','Venda de peças'],['vendas','▤','Vendas'],['relatorios','▥','Relatórios'],['catalogo','▧','Catálogo'],['configuracoes','⚙','Configurações']];
+const nav=[['ordens','▤','Ordens de serviço'],['clientes','♙','Clientes'],['carros','◉','Veículos'],['produtos','◈','Estoque de peças'],['pecas','▦','Peças cadastradas'],['servicos','⚒','Serviços cadastrados'],['pagamentos','◫','Pagamentos'],['financeiro','$','Financeiro'],['pdv','▦','Venda de peças'],['vendas','▤','Vendas'],['relatorios','▥','Relatórios'],['catalogo','▧','Catálogo'],['configuracoes','⚙','Configurações']];
 const titleOf=p=>nav.find(x=>x[0]===p)?.[2]||'Visão geral';
 function openApp(p='ordens'){if(!nav.some(n=>n[0]===p))p='ordens';location.hash='app/'+p;showApp(p)}
 function showApp(p){page=p;query='';filter='todos';$('#landing').hidden=true;$('#app').hidden=false;render();window.scrollTo(0,0)}
 function home(){location.hash='inicio';$('#app').hidden=true;$('#landing').hidden=false;window.scrollTo(0,0)}
 window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#app/')){const p=location.hash.slice(5);if(nav.some(n=>n[0]===p)&&($('#app').hidden||p!==page))showApp(p)}else if(!$('#app').hidden){openApp()}});
-function render(){if(connected&&!sessionToken)return;const content=({pagamentos:payments,ordens:ordersPage,carros:carsPage,dashboard:dashboard,pdv:pdv,vendas:salesPage,produtos:products,financeiro:finance,clientes:customers,relatorios:reports,catalogo:catalog,configuracoes:settings}[page]||dashboard)();$('#app').innerHTML='<div class="app-shell"><aside class="sidebar" id="sidebar"><a class="brand" href="#app/ordens" onclick="openApp()"><span class="mark"><i></i><i></i><i></i></span><span>GarageOS<span class="brand-dot">.</span><small>OFICINA</small></span></a><div class="workspace"><span>'+esc(db.name.slice(0,1).toUpperCase())+'</span><div><strong>'+esc(db.name)+'</strong><small>Oficina mecânica</small></div></div><div class="nav-label">GESTÃO COMERCIAL</div>'+nav.map(n=>'<button class="side-link '+(page===n[0]?'active':'')+'" onclick="openApp(\''+n[0]+'\')"><span>'+n[1]+'</span>'+n[2]+'</button>').join('')+'<div class="sidebar-bottom"><button class="side-link" onclick="openApp()"><span>⌂</span> Ordens de serviço</button></div></aside><div class="app-main"><header class="app-top"><div><button class="mobile-side-toggle" aria-label="Menu" onclick="document.querySelector(\'.sidebar\').classList.toggle(\'open\')">☰</button><span class="crumb">Gestão / '+titleOf(page)+'</span></div><div class="app-top-right"><span class="chip">' + (sessionToken?"Supabase":"Dados locais") + '</span><span class="avatar">'+esc(db.name.slice(0,1).toUpperCase())+'</span></div></header><main class="app-content">'+content+'</main></div></div>'}
+function render(){if(connected&&!sessionToken)return;const content=({pecas:registeredItems,servicos:registeredItems,pagamentos:payments,ordens:ordersPage,carros:carsPage,dashboard:dashboard,pdv:pdv,vendas:salesPage,produtos:products,financeiro:finance,clientes:customers,relatorios:reports,catalogo:catalog,configuracoes:settings}[page]||dashboard)();$('#app').innerHTML='<div class="app-shell"><aside class="sidebar" id="sidebar"><a class="brand" href="#app/ordens" onclick="openApp()"><span class="mark"><i></i><i></i><i></i></span><span>GarageOS<span class="brand-dot">.</span><small>OFICINA</small></span></a><div class="workspace"><span>'+esc(db.name.slice(0,1).toUpperCase())+'</span><div><strong>'+esc(db.name)+'</strong><small>Oficina mecânica</small></div></div><div class="nav-label">GESTÃO COMERCIAL</div>'+nav.map(n=>'<button class="side-link '+(page===n[0]?'active':'')+'" onclick="openApp(\''+n[0]+'\')"><span>'+n[1]+'</span>'+n[2]+'</button>').join('')+'<div class="sidebar-bottom"><button class="side-link" onclick="openApp()"><span>⌂</span> Ordens de serviço</button></div></aside><div class="app-main"><header class="app-top"><div><button class="mobile-side-toggle" aria-label="Menu" onclick="document.querySelector(\'.sidebar\').classList.toggle(\'open\')">☰</button><span class="crumb">Gestão / '+titleOf(page)+'</span></div><div class="app-top-right"><span class="chip">' + (sessionToken?"Supabase":"Dados locais") + '</span><span class="avatar">'+esc(db.name.slice(0,1).toUpperCase())+'</span></div></header><main class="app-content">'+content+'</main></div></div>'}
 const head=(t,sub,btn='')=>'<div class="page-head"><div><h1>'+t+'</h1><p>'+sub+'</p></div>'+btn+'</div>', button=(t,action,cls='app-primary')=>'<button class="button '+cls+'" onclick="'+action+'">'+t+'</button>', metric=(t,v,n,ic)=>'<div class="metric"><div class="metric-top"><span>'+t+'</span><span class="metric-icon">'+ic+'</span></div><strong>'+v+'</strong><small>'+n+'</small></div>', panel=(title,sub,body,extra='')=>'<section class="panel"><div class="panel-head"><div><h3>'+title+'</h3>'+(sub?'<p>'+sub+'</p>':'')+'</div>'+extra+'</div>'+body+'</section>', table=(headers,rows,empty='Nenhum registro encontrado.')=>'<div class="table-wrap"><table><thead><tr>'+headers.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.join(''):'<tr><td class="empty" colspan="'+headers.length+'">'+empty+'</td></tr>')+'</tbody></table></div>', tr=(...cells)=>'<tr>'+cells.map(c=>'<td>'+c+'</td>').join('')+'</tr>', tag=(text,cls='')=>'<span class="tag '+cls+'">'+text+'</span>', rowAction=(text,action)=>'<button class="icon-btn" onclick="'+action+'">'+text+'</button>';
 function totalSales(){return db.sales.reduce((s,v)=>s+v.total,0)}
 function cash(){return totalSales()+db.transactions.reduce((s,t)=>s+(t.type==='entrada'?t.value:-t.value),0)}
@@ -58,3 +58,32 @@ function exportSales(){let lines=[['ID','Data','Cliente','Pagamento','Total'],..
 function catalog(){return head('Catálogo digital','Visualize os produtos disponíveis e seus preços.')+panel('Vitrine de produtos','Prévia do catálogo', '<div class="toolbar">'+searchBox('Buscar produto...')+'</div>'+productCards(db.products.filter(p=>matches(p.name,p.category)),false))}
 
 function nextSku(){let n=db.products.length+1,sku;do{sku='P-'+String(n++).padStart(5,'0')}while(db.products.some(p=>p.sku?.toUpperCase()===sku));return sku}
+
+function registeredItems(){
+ const jobs=page==='servicos'
+ const entries=(list,source)=>list.map((item,index)=>({item,index,source}))
+ const all=jobs?entries(db.jobs||[],'Serviço'):[...entries(db.products,'Estoque'),...entries(db.externalParts||[],'Auto Peça')]
+ const visible=all.filter(({item,source})=>(jobs||filter==='todos'||filter===source)&&matches(item.name,item.sku,item.category,source))
+ visible.sort((a,b)=>a.item.name.localeCompare(b.item.name,'pt-BR'))
+ const buttons=jobs?button('+ Novo serviço','registerItem(true)'):'<div class="actions">'+button('+ Peça de Auto Peça','registerItem(false)','secondary')+button('+ Peça do estoque','productForm()')+'</div>'
+ const filters=jobs?'':'<select aria-label="Origem da peça" class="input" style="width:auto" onchange="filter=this.value;render()">'+[['todos','Todas as origens'],['Estoque','Estoque'],['Auto Peça','Auto Peça']].map(([value,label])=>'<option value="'+value+'" '+(filter===value?'selected':'')+'>'+label+'</option>').join('')+'</select>'
+ const rows=visible.map(({item,index,source})=>{
+  const stock=source==='Estoque'
+  const edit=rowAction('Editar',stock?'productForm(db.products['+index+'].id)':'registerItem('+jobs+','+index+')')
+  return jobs?tr(esc(item.name),brl(item.price),edit):tr(esc(item.name),tag(source),stock?esc(item.stock)+' un.':'—',brl(item.price),edit)
+ })
+ return head(titleOf(page),jobs?'Consulte e edite os serviços disponíveis na ordem de serviço.':'Consulte as peças do estoque e as cadastradas em Auto Peça.',buttons)+panel(jobs?'Lista de serviços':'Lista de peças','',
+ '<div class="toolbar">'+searchBox(jobs?'Buscar serviço...':'Buscar peça ou código...')+filters+'</div>'+table(jobs?['Serviço','Preço','Ações']:['Peça','Origem','Estoque','Preço','Ações'],rows))
+}
+function registerItem(job,index){
+ const list=job?(db.jobs??=[]):(db.externalParts??=[])
+ const item=list[index]
+ const title=job?(item?'Editar serviço':'Novo serviço'):(item?'Editar peça externa':'Nova peça externa')
+ editForm(title,field(job?'Nome do serviço':'Nome da peça','name',item?.name||'','text','required placeholder="'+(job?'Mão de obra, retífica, limpeza de bicos':'Filtro de óleo')+'"')+field('Preço (R$)','price',item?.price??0,'number','min="0" step=".01" required'),f=>{
+  const same=x=>x.name.trim().localeCompare(f.name,'pt-BR',{sensitivity:'base'})===0
+  if(!f.name||list.some(x=>x!==item&&same(x))||(!job&&db.products.some(same))){toast('Informe um nome que ainda não esteja cadastrado.');return false}
+  const values={name:f.name,price:num(f.price)}
+  if(item)Object.assign(item,values)
+  else list.push({...values,...(job?{id:uid()}:{kind:'external'})})
+ })
+}
