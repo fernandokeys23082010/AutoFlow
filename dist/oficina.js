@@ -135,8 +135,8 @@ function newOrder(id,step=id?2:0){
   root.querySelectorAll('.tabs4 button').forEach((b,i)=>b.onclick=()=>draw(i))
   const stage=$('#stage')
   if(s===0){
-   stage.innerHTML=`<h3>Identificação do cliente</h3><div class="fields">${field('Número da OS','number',o.no,'text','readonly')+field('Data e hora de abertura','opened',o.opened||o.date+'T08:00','datetime-local','required')}<label><span class="form-label">Pesquisar cliente</span><input type="search" class="input" id="lookup" placeholder="Nome, documento ou telefone"></label></div>
-   <div id="people" class="optionsOS"></div>${act('+ Novo cliente','newclient')}${c?'<div class="notice">'+[c.name,c.doc,c.email,c.phone,c.whatsapp].filter(Boolean).map(esc).join(' · ')+'</div>':''}
+   stage.innerHTML=`<h3>Identificação do cliente</h3><div class="fields">${field('Número da OS','number',o.no,'text','readonly')+field('Data e hora de abertura','opened',o.opened||o.date+'T08:00','datetime-local','required')}<label><span class="form-label">Pesquisar cliente</span><input type="search" class="input" id="lookup" autocomplete="off" placeholder="Nome, documento ou telefone"></label></div>
+   <div id="matchesOS"></div>${act('+ Novo cliente','newclient')}${c?'<div class="notice">'+[c.name,c.doc,c.email,c.phone,c.whatsapp].filter(Boolean).map(esc).join(' · ')+'</div>':''}
    <div class="toolbar">${selectField('Local do serviço','local',[['Interno','Interno'],['Externo','Externo']],o.local||'Interno')}${c?act('Continuar para veículos','next','app-primary'):''}</div>`
    stage.querySelector('[name=opened]').oninput=e=>{o.opened=e.target.value;o.date=o.opened.slice(0,10);dirty=true}
    stage.querySelector('[name=local]').onchange=e=>{o.local=e.target.value;dirty=true}
@@ -144,14 +144,17 @@ function newOrder(id,step=id?2:0){
    const norm=x=>String(x||'').normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g,'')
    function search(){
     const q=norm($('#lookup').value)
-    const results=$('#people')
-    results.hidden=!q
-    if(!q){results.replaceChildren();return}
+    const host=$('#matchesOS')
+    host.replaceChildren()
+    if(!q)return
+    const results=document.createElement('div')
+    results.className='optionsOS'
+    host.append(results)
     const list=db.customers.filter(x=>[x.name,x.phone,x.email,x.doc,x.whatsapp].some(y=>norm(y).includes(q)))
-    $('#people').innerHTML=rows(list,x=>'<button><b>'+esc(x.name)+'</b>'+esc(x.phone)+'</button>')||'Nenhum cliente encontrado.'
-    $('#people').querySelectorAll('button').forEach((b,i)=>b.onclick=()=>choose(list[i]))
+    results.innerHTML=rows(list,x=>'<button><b>'+esc(x.name)+'</b>'+esc(x.phone)+'</button>')||'Nenhum cliente encontrado.'
+    results.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>choose(list[i]))
    }
-   $('#lookup').oninput=search;search();bind('next',()=>draw(1))
+   $('#lookup').value='';$('#lookup').oninput=search;bind('next',()=>draw(1))
    bind('newclient',()=>pop('Cadastrar cliente',field('Nome','name','','text','required')+field('Telefone','phone')+field('WhatsApp','whatsapp')+field('E-mail','email','','email')+field('CPF ou CNPJ','doc'),f=>{if(!f.name)return 'Informe o nome.';f.id=uid();db.customers.push(f);save();choose(f)},'Cadastrar e selecionar'))
   }
   if(s===1){
