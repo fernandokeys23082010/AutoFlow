@@ -123,6 +123,8 @@ function newOrder(id,step=id?2:0){
  .dialog.studio>.panel-head{flex:none}
  #studio{display:flex;flex-direction:column;flex:1 0 auto}
  #studio>*{flex-shrink:0}
+ #supplierBox{min-width:0}
+ #supplierBox button{margin-top:6px}
  #studio>#stage{flex-grow:1}
  #listed .item-total{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;background:#f5f5f5;border-radius:8px;margin:6px 0 20px;font-weight:600}
  #listed .item-total strong{font-variant-numeric:tabular-nums;font-size:17px}
@@ -155,6 +157,14 @@ function newOrder(id,step=id?2:0){
   d.showModal();return d
  }
  const key=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()
+ function supplierNames(){
+  const names=[...(db.suppliers||[]),...db.orders.flatMap(order=>(order.items||[]).map(l=>l.supplier))]
+  return [...new Map(names.filter(n=>typeof n==='string'&&n.trim()).map(n=>[key(n),n.trim()]).reverse()).values()].sort((a,b)=>a.localeCompare(b,'pt-BR'))
+ }
+ function rememberSupplier(name){
+  if(!key(name))return
+  db.suppliers=[name.trim(),...supplierNames().filter(n=>key(n)!==key(name))]
+ }
  function draw(s=step){
   step=s;const c=o.client,v=o.cars[index]
   root.innerHTML=`<nav class="tabs4">${rows(labels,(l,i)=>'<button class="'+(i===s?'on':'')+'" '+((i===1&&!c||i>1&&!v)?'disabled':'')+'>'+l+'</button>')}</nav>
@@ -208,7 +218,7 @@ function newOrder(id,step=id?2:0){
    <div id="info" class="fields">${area('message','Mecânico',v.message)+selectField('Status','status',[['open','Abertura'],['work','Em andamento'],['ready','Serviço finalizado']],v.status||'work')+field('KM atual','km',v.km,'number','min="0"')+area('internal','Anotações internas · privadas',v.internal)+area('notes','Observações na nota',v.notes)}</div>
    <div class="toolbar">${act('Fotos ('+(v.photos||[]).length+')','photos')+act('Desfazer alterações','undo')}</div>
    <form id="lineform"><h3>Produtos e serviços</h3><div class="fields">${field('Pesquisar cadastro','lookupItem','','search','autocomplete="off" placeholder="Buscar por nome"')}
-   ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque']],'service')+field('Fornecedor (opcional)','supplier','','text','placeholder="Autopeça de origem"')+field('Descrição (opcional)','itemDescription','','text','placeholder="Pode deixar em branco"')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')}</div>
+   ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque']],'service')+'<div id="supplierBox">'+field('Fornecedor (opcional)','supplier','','text','list="supplierNames" autocomplete="off" placeholder="Buscar ou digitar fornecedor"')+'<datalist id="supplierNames"></datalist>'+act('Salvar fornecedor','saveSupplier')+'</div>'+field('Descrição (opcional)','itemDescription','','text','placeholder="Pode deixar em branco"')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')}</div>
    <div class="toolbar"><b id="preview"></b><div class="actions">${act('+ Novo produto ou serviço','create')}${act('Limpar','clear')}<button class="button app-primary small">Adicionar item</button></div></div></form>
    <div id="listed"></div><div class="modal-actions">${act('Continuar para pagamentos','next','app-primary')}</div>`
    stage.querySelector('[name=current]').onchange=e=>{index=o.cars.findIndex(x=>x.id===e.target.value);draw()}
@@ -265,10 +275,18 @@ function newOrder(id,step=id?2:0){
     let x=lookup();if(x){a.itemDescription.value=x.name;a.price.value=x.price;a.kind.value=x.sku?'part':'service'}
    }
    input.onfocus=suggest
+   function refreshSuppliers(){
+    $('#supplierNames').innerHTML=supplierNames().map(n=>'<option value="'+esc(n)+'"></option>').join('')
+   }
+   refreshSuppliers()
+   bind('saveSupplier',()=>{
+    if(!key(a.supplier.value))return toast('Digite o nome do fornecedor.')
+    rememberSupplier(a.supplier.value);refreshSuppliers();saveCatalog()
+   })
    function syncKind(){
     const external=ext()
     options.hidden=true
-    a.supplier.closest('label').hidden=!external
+    $('#supplierBox').hidden=!external
     a.supplier.disabled=!external
     input.disabled=false
     input.autocomplete='off'
@@ -287,6 +305,7 @@ function newOrder(id,step=id?2:0){
     pop('Cadastrar peça externa',field('Nome','name',input.value,'text','required')+field('Preço','price',a.price.value,'number','min="0" step=".01" required'),f=>{
      if(!f.name)return 'Informe o nome.'
      const x={kind:'external',name:f.name,price:num(f.price)}
+     rememberSupplier(a.supplier.value);refreshSuppliers()
      db.externalParts=[x,...(db.externalParts||[]).filter(y=>key(y.name)!==key(x.name))]
      const i=pool.findIndex(y=>y.kind==='external'&&key(y.name)===key(x.name))
      if(i>=0)pool.splice(i,1)
@@ -319,6 +338,7 @@ function newOrder(id,step=id?2:0){
     o.items.push(l)
     if(!await commit(null,external)){o.items.pop();update();return}
     if(external){
+     refreshSuppliers()
      const i=pool.findIndex(p=>p.kind==='external'&&key(p.name)===key(external.name))
      if(i>=0)pool.splice(i,1)
      pool.unshift(external)
@@ -368,6 +388,7 @@ function newOrder(id,step=id?2:0){
 
    if(mode&&!finish(o,mode==='deliver')){toast('Estoque insuficiente para finalizar.');return false}
    if(external){
+    rememberSupplier(o.items.at(-1)?.supplier)
     db.externalParts=[external,...(db.externalParts||[]).filter(y=>key(y.name)!==key(external.name))]
    }
    o.car=o.cars[0];o.km=o.car.km;o.tech=o.car.tech;o.internal=o.cars.flatMap(x=>[x.message,x.internal]).filter(Boolean).join('\n')
