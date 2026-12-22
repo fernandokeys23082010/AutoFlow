@@ -623,7 +623,7 @@ const due=o=>o.cancelled?0:Math.round((o.total-received(o))*100)/100
 function paymentStatus(o){
  if(due(o)<=0)return '<span class="tag" style="background:#bbf7d0;color:#14532d;border:1px solid #4ade80">Pago</span>'
  if(received(o)>0)return '<span class="tag" style="background:#fde047;color:#422006;border:1px solid #eab308">Parcial</span>'
- return '<span class="tag" style="background:#dc2626;color:#fff;border:1px solid #b91c1c">Pendente</span>'
+ return '<span class="tag" style="background:#fee2e2;color:#991b1b;border:1px solid #fca5a5">Pendente</span>'
 }
 function payments(){
  const active=db.orders.filter(o=>!o.cancelled&&!o.removedFromPayments)
