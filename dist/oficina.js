@@ -59,10 +59,74 @@ function selectField(label,name,list,selected,change=''){return '<label><span cl
 function carsPage(){return head('Veículos','Consulte o histórico por placa ou proprietário.',button('+ Novo veículo','carForm()'))+panel('Veículos cadastrados','',searchBox('Buscar placa, modelo ou cliente...')+table(['Placa','Marca e modelo','Ano','Cliente','Ordens',''],db.cars.filter(c=>matches(c.plate,c.model,owner(c.customer))).map(c=>tr(esc(c.plate),esc([c.brand,c.model].filter(Boolean).join(' ')),esc(c.year),esc(owner(c.customer)),db.orders.filter(o=>(o.cars||[o.car]).some(v=>v.id===c.id)).length,rowAction('Editar',"carForm('"+c.id+"')")+' '+rowAction('Histórico',"historyCar('"+c.id+"')")))))}
 function historyCar(id){modal('Histórico do veículo',orderTable(db.orders.filter(o=>(o.cars||[o.car]).some(v=>v.id===id))))}
 function carForm(id,customer){if(!db.customers.length)return customerForm();let c=find(db.cars,id)||{};editForm(id?'Editar veículo':'Novo veículo',selectField('Cliente','customer',db.customers.map(x=>[x.id,x.name]),c.customer||customer)+field('Placa','plate',c.plate,'text','required maxlength="10"')+field('Marca','brand',c.brand)+field('Carro / modelo','model',c.model,'text','required')+field('Cor','color',c.color),f=>{f.plate=clean(f.plate);if(!f.model||!f.plate||db.cars.some(v=>v.plate===f.plate&&v.id!==id)){toast('Confira o modelo e a placa. A placa deve ser única.');return false}if(id)Object.assign(c,f);else db.cars.push({...f,id:uid()})})}
+let osCriteria={client:'',vehicle:'',mechanic:''},osDays=new Set()
+const osNorm=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
+function osMatches(o){
+ const includes=(value,term)=>osNorm(value).includes(osNorm(term))
+ if(osDays.size&&!osDays.has(o.date))return false
+ if(!includes(o.client.name,osCriteria.client))return false
+ return (o.cars||[o.car]).some(v=>includes([carLabel(v),v.color].join(' '),osCriteria.vehicle)&&includes(v.message||v.tech||o.tech,osCriteria.mechanic))
+}
+function osTools(){
+ const count=Object.values(osCriteria).filter(Boolean).length
+ return `<style>
+ #osPopup{position:fixed;inset:auto;margin:0;padding:16px;width:min(320px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;border:1px solid #ccc;background:white;color:#111;border-radius:12px;box-shadow:0 8px 30px #0002}
+ #osPopup label{display:block;margin-top:10px}
+ #osPopup .os-row{display:flex;justify-content:space-between;align-items:center;gap:6px}
+ #osPopup .os-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center;margin:10px 0;font-size:12px}
+ #osPopup .os-grid button{background:white;color:#111;border:1px solid transparent;border-radius:7px;height:29px;cursor:pointer}
+ #osPopup .os-grid button:hover,#osPopup button[aria-current=date]{border-color:#111}
+ #osPopup .os-grid button[aria-pressed=true],.os-tools button.selected{background:#111;color:white}
+ #osPopup .os-end{margin-top:14px}
+ </style><div class="actions os-tools">
+ <button class="icon-btn ${count?'selected':''}" onclick="openOSFilter(this,false)">Filtros${count?' ('+count+')':''}</button>
+ <button class="icon-btn ${osDays.size?'selected':''}" onclick="openOSFilter(this,true)">Datas${osDays.size?' ('+osDays.size+')':''}</button>
+ </div><div id="osPopup" popover="auto" role="dialog"></div>`
+}
+function openOSFilter(anchor,dates){
+ const pop=$('#osPopup'),draft=new Set(osDays)
+ const month=new Date(([...draft].sort()[0]||today()).slice(0,7)+'-01T12:00:00')
+ function place(){
+  const r=anchor.getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight
+  pop.style.left=Math.max(8,Math.min(r.left,innerWidth-w-8))+'px'
+  pop.style.top=Math.max(8,Math.min(innerHeight-h-8,r.top>=h-24?r.top-h-6:r.bottom+6))+'px'
+ }
+ function apply(){
+  if(dates)osDays=draft
+  else osCriteria=Object.fromEntries([...new FormData(pop.querySelector('form'))].map(([k,v])=>[k,v.trim()]))
+  pop.hidePopover();render()
+ }
+ function draw(){
+  let content=''
+  if(dates){
+   const y=month.getFullYear(),m=month.getMonth()
+   const prefix=y+'-'+String(m+1).padStart(2,'0')+'-'
+   const days=Array.from({length:new Date(y,m+1,0).getDate()},(_,i)=>{
+    const iso=prefix+String(i+1).padStart(2,'0')
+    return `<button type="button" data-day="${iso}" aria-label="${dateBR(iso)}" aria-pressed="${draft.has(iso)}" ${iso===today()?'aria-current="date"':''}>${i+1}</button>`
+   })
+   content=`<div class="os-row"><button type="button" class="icon-btn" data-shift="-1" aria-label="Mês anterior">‹</button><b>${month.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})}</b><button type="button" class="icon-btn" data-shift="1" aria-label="Próximo mês">›</button></div>
+   <div class="os-grid">${'DSTQQSS'.split('').map(d=>'<b>'+d+'</b>').join('')}${'<span></span>'.repeat(month.getDay())}${days.join('')}</div><small>Data de abertura · <span id="marked">${draft.size}</span> dia(s) marcado(s)</small>`
+  }else content='<b>Filtrar ordens</b>'+field('Cliente','client',osCriteria.client)+field('Veículo','vehicle',osCriteria.vehicle,'text','placeholder="Placa, marca ou modelo"')+field('Mecânico','mechanic',osCriteria.mechanic)
+  pop.innerHTML='<form>'+content+'<div class="os-row os-end"><button type="button" class="icon-btn" id="clearOS">Limpar</button><button class="button small app-primary">Aplicar</button></div></form>'
+  pop.querySelector('form').onsubmit=e=>{e.preventDefault();apply()}
+  $('#clearOS').onclick=()=>{draft.clear();pop.querySelectorAll('input').forEach(el=>el.value='');apply()}
+  pop.querySelectorAll('[data-shift]').forEach(b=>b.onclick=()=>{month.setMonth(month.getMonth()+Number(b.dataset.shift));draw()})
+  pop.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{
+   const d=b.dataset.day
+   if(draft.has(d))draft.delete(d);else draft.add(d)
+   b.setAttribute('aria-pressed',String(draft.has(d)));$('#marked').textContent=draft.size
+  })
+  if(!pop.matches(':popover-open'))pop.showPopover()
+  place()
+ }
+ pop.setAttribute('aria-label',dates?'Datas de abertura':'Filtros de ordens')
+ draw()
+}
 function ordersPage(){
- const visible=db.orders.filter(o=>!o.removedFromHistory)
+ const visible=db.orders.filter(o=>!o.removedFromHistory&&osMatches(o))
  let active=visible.filter(x=>!x.done&&!x.cancelled)
- return head('Ordens de serviço','Acompanhe os carros da entrada à entrega.',button('+ Nova ordem','newOrder()'))+'<div class="metrics">'+metric('Em aberto',active.length,'Veículos em atendimento','◷')+metric('Concluídas',visible.filter(x=>x.done).length,'Ordens finalizadas','✓')+metric('Valor em aberto',brl(active.reduce((s,x)=>s+x.total,0)),'Peças e mão de obra','$')+metric('Peças para repor',low().length,'No mínimo ou abaixo','◈')+'</div>'+panel('Histórico da oficina','', '<div class="toolbar">'+searchBox('Buscar OS, cliente ou placa...')+'<div class="actions">'+['Todas','Abertas','Concluídas','Removidas'].map((s,i)=>rowAction(s,"filter='"+(i?s:'todos')+"';render()")).join('')+'</div></div>'+orderTable(db.orders.filter(o=>!!o.removedFromHistory===(filter==='Removidas')&&matches(osNo(o),o.client.name,...(o.cars||[o.car]).map(carLabel))&&(filter==='todos'||filter==='Removidas'||!o.cancelled&&!!o.done===(filter==='Concluídas'))),true),filter==='todos'?'':tag(filter))
+ return head('Ordens de serviço','Acompanhe os carros da entrada à entrega.',button('+ Nova ordem','newOrder()'))+'<div class="metrics">'+metric('Em aberto',active.length,'Veículos em atendimento','◷')+metric('Concluídas',visible.filter(x=>x.done).length,'Ordens finalizadas','✓')+metric('Valor em aberto',brl(active.reduce((s,x)=>s+x.total,0)),'Peças e mão de obra','$')+metric('Peças para repor',low().length,'No mínimo ou abaixo','◈')+'</div>'+panel('Histórico da oficina','', '<div class="toolbar">'+searchBox('Buscar OS, cliente ou placa...')+osTools()+'<div class="actions">'+['Todas','Abertas','Concluídas','Removidas'].map((s,i)=>rowAction(s,"filter='"+(i?s:'todos')+"';render()")).join('')+'</div></div>'+orderTable(db.orders.filter(o=>osMatches(o)&&!!o.removedFromHistory===(filter==='Removidas')&&matches(osNo(o),o.client.name,...(o.cars||[o.car]).map(carLabel))&&(filter==='todos'||filter==='Removidas'||!o.cancelled&&!!o.done===(filter==='Concluídas'))),true),filter==='todos'?'':tag(filter))
 }
 function orderTable(list,historyActions=false){return table(['Ordem','Cliente','Veículo','Total','Situação',''],list.map(o=>tr('<b>'+osNo(o)+'</b><br>'+dateBR(o.date),esc(o.client.name),(o.cars||[o.car]).map(v=>esc(carLabel(v))).join('<br>'),brl(o.total),tag(o.cancelled?'Cancelada':o.delivered?'Entregue':o.done?'Finalizado':'Em andamento',o.done?'':'warn'),'<div class="actions">'+rowAction('Ver OS',"viewOrder('"+o.id+"')")+(historyActions?rowAction(o.removedFromHistory?'Restaurar':'Remover',"toggleHistory('"+o.id+"')"):'')+'</div>')),'Nenhuma ordem encontrada. Use “Nova ordem” para iniciar um atendimento.')}
 async function toggleHistory(id){
