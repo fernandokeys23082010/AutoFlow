@@ -250,8 +250,7 @@ function newOrder(id,step=id?2:0){
    function preview(){$('#preview').textContent='Total do item · '+brl(num(a.qty.value)*num(a.price.value)-num(a.discount.value))}
    const input=a.lookupItem,ext=()=>a.kind.value==='external'
 
-   const previous=[...(db.externalParts||[]),...o.items,...db.orders.flatMap(order=>order.items||[])].filter(x=>x.kind==='external')
-   const pool=[...new Map(previous.map(x=>[key(x.name),x]).reverse()).values(),...db.products]
+   const pool=[...new Map([...(db.externalParts||[]),...db.products].map(x=>[key(x.name),x]).reverse()).values()]
    const options=document.createElement('div')
    options.className='optionsOS';options.hidden=true;options.style.cssText='margin:4px 0;gap:3px;max-height:170px'
    const wrapper=document.createElement('div'),label=input.closest('label')
@@ -307,7 +306,7 @@ function newOrder(id,step=id?2:0){
      const x={kind:'external',name:f.name,price:num(f.price)}
      rememberSupplier(a.supplier.value);refreshSuppliers()
      db.externalParts=[x,...(db.externalParts||[]).filter(y=>key(y.name)!==key(x.name))]
-     const i=pool.findIndex(y=>y.kind==='external'&&key(y.name)===key(x.name))
+     const i=pool.findIndex(y=>key(y.name)===key(x.name))
      if(i>=0)pool.splice(i,1)
      pool.unshift(x);saveCatalog()
     },'Salvar cadastro')
@@ -332,17 +331,11 @@ function newOrder(id,step=id?2:0){
      if(!serviceName)return toast('Pesquise ou digite o nome do serviço.')
      if(job)f.jobId=job.id
     }
-    const l={...f,name:ext()?([x?.name||f.lookupItem,f.itemDescription].filter(Boolean).join(' — ')||'Peça externa'):(serviceName||f.itemDescription||x?.name),id:ext()?uid():f.jobId||x?.id||uid(),qty:num(f.qty),price:num(f.price),discount:num(f.discount),vehicle:v.id}
+    const l={...f,name:ext()?([f.lookupItem,f.itemDescription].filter((value,i)=>value&&(!i||key(value)!==key(f.lookupItem))).join(' — ')||'Peça externa'):(serviceName||f.itemDescription||x?.name),id:ext()?uid():f.jobId||x?.id||uid(),qty:num(f.qty),price:num(f.price),discount:num(f.discount),vehicle:v.id}
     if(costLine(l)<0)return toast('O desconto não pode ultrapassar o valor do item.')
-    const external=ext()?{kind:'external',name:f.lookupItem||l.name,price:l.price}:null
     o.items.push(l)
-    if(!await commit(null,external)){o.items.pop();update();return}
-    if(external){
-     refreshSuppliers()
-     const i=pool.findIndex(p=>p.kind==='external'&&key(p.name)===key(external.name))
-     if(i>=0)pool.splice(i,1)
-     pool.unshift(external)
-    }
+    if(!await commit(null,ext()?l.supplier:null)){o.items.pop();update();return}
+    if(ext())refreshSuppliers()
     const kind=a.kind.value
     selected=null;line.reset();a.kind.value=kind;syncKind();preview();list();toast('Item salvo na OS.')
    }
@@ -379,7 +372,7 @@ function newOrder(id,step=id?2:0){
   }
   function update(){Object.assign(o,totals(o));$('#grand').textContent=brl(o.total);if($('#balance'))$('#balance').textContent=brl(due(o))}
   update()
-  async function commit(mode,external){
+  async function commit(mode,supplier){
    if(box.inert)return false
    update()
    if(!o.client||!o.date){draw(0);toast('Selecione o cliente e informe a abertura.');return false}
@@ -387,10 +380,7 @@ function newOrder(id,step=id?2:0){
    if(o.extra<0||due(o)<0){toast('Confira o adicional, o desconto e o saldo.');return false}
 
    if(mode&&!finish(o,mode==='deliver')){toast('Estoque insuficiente para finalizar.');return false}
-   if(external){
-    rememberSupplier(o.items.at(-1)?.supplier)
-    db.externalParts=[external,...(db.externalParts||[]).filter(y=>key(y.name)!==key(external.name))]
-   }
+   if(supplier)rememberSupplier(supplier)
    o.car=o.cars[0];o.km=o.car.km;o.tech=o.car.tech;o.internal=o.cars.flatMap(x=>[x.message,x.internal]).filter(Boolean).join('\n')
    if(find(db.orders,o.id))db.orders=db.orders.map(x=>x.id===o.id?structuredClone(o):x)
    else{db.orders.unshift(structuredClone(o));db.next++}
