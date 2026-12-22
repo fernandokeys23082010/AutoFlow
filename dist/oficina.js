@@ -207,9 +207,12 @@ function newOrder(id,step=id?2:0){
    }
    a.kind.onchange=syncKind
    line.oninput=preview;preview();syncKind();bind('clear',()=>{line.reset();syncKind();preview()})
-   bind('create',()=>pop('Novo cadastro',selectField('Tipo','kind',[['part','Peça'],['service','Serviço']],'part')+field('Nome','name','','text','required')+field('Código da peça','sku')+field('Estoque inicial','stock',0,'number','min="0"')+field('Preço','price',0,'number','min="0" step=".01" required'),f=>{
+   bind('create',()=>pop('Novo cadastro',selectField('Tipo','kind',[['part','Peça'],['service','Serviço']],'part')+field('Nome','name','','text','required')+field('Estoque inicial','stock',0,'number','min="0"')+field('Preço','price',0,'number','min="0" step=".01" required'),f=>{
     if(!f.name)return 'Informe o nome.'
-    if(f.kind==='part'&&(!f.sku||db.products.some(x=>x.sku.toLowerCase()===f.sku.toLowerCase())))return 'Informe um código exclusivo para a peça.'
+    if(f.kind==='part'){
+     let next=db.products.length+1
+     do{f.sku='P-'+String(next++).padStart(5,'0')}while(db.products.some(x=>x.sku?.toUpperCase()===f.sku))
+    }
     let x={id:uid(),name:f.name,price:num(f.price)}
     if(f.kind==='part')db.products.push(Object.assign(x,{stock:num(f.stock),sku:f.sku,min:1,cost:0,category:'Peças'}));else(db.jobs??=[]).push(x)
     save();catalog.push(x);a.kind.value=f.kind;syncKind();a.lookupItem.value=x.name+' · '+(x.sku||x.id);a.lookupItem.oninput();preview()}))
