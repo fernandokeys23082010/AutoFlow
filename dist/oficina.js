@@ -118,7 +118,13 @@ function newOrder(id,step=id?2:0){
  if(!o.cars){o.cars=[{...o.car,km:o.km,tech:o.tech,notes:o.notes??o.issue,internal:o.internal}];o.items=o.items.map(l=>({...l,kind:'part',vehicle:o.car.id}));if(o.service||o.labor)o.items.push({kind:'service',name:o.service||'Mão de obra',qty:1,price:o.labor||0,vehicle:o.car.id})}
  let index=0,dirty=false
  const labels=['Cliente','Veículos','Serviços / Produtos','Pagamentos']
- modal('GarageOS · '+osNo(o),'<div id="studio"></div>')
+ modal('GarageOS · '+osNo(o),`<style media="screen">
+ #modal>.dialog.studio{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none;display:flex;flex-direction:column}
+ .dialog.studio>.panel-head{flex:none}
+ #studio{display:flex;flex-direction:column;flex:1 0 auto}
+ #studio>*{flex-shrink:0}
+ #studio>#stage{flex-grow:1}
+ </style><div id="studio"></div>`)
  const box=$('.dialog'),root=$('#studio')
  box.classList.add('studio')
  $('#modal').onclick=null
