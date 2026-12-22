@@ -50,7 +50,65 @@ function saleDetail(id){let s=db.sales.find(s=>s.id===id);modal('Detalhes da ven
 function oldCustomers(){let list=db.customers.filter(c=>matches(c.name,c.email,c.phone));return head('Clientes','Organize os dados dos seus clientes.',button('+ Novo cliente','customerForm()'))+panel('Clientes cadastrados','', '<div class="toolbar">'+searchBox('Buscar cliente...')+'</div>'+table(['Nome','E-mail','Telefone','Ações'],list.map(c=>tr('<strong>'+esc(c.name)+'</strong>',esc(c.email)||'—',esc(c.phone)||'—',rowAction('Editar',"customerForm('"+c.id+"')")))))}
 function oldCustomerForm(id){let c=db.customers.find(c=>c.id===id)||{};modal(id?'Editar cliente':'Novo cliente','<form onsubmit="saveCustomer(event,\''+(id||'')+'\')">'+field('Nome','name',c.name,'text','required')+field('E-mail','email',c.email,'email')+field('Telefone','phone',c.phone,'tel')+formActions()+'</form>')}
 function oldSaveCustomer(e,id){e.preventDefault();let f=new FormData(e.target);let c={id:id||uid(),name:f.get('name').trim(),email:f.get('email').trim(),phone:f.get('phone').trim()};if(!c.name)return;if(id)db.customers=db.customers.map(x=>x.id===id?c:x);else db.customers.unshift(c);save();closeModal();render();toast('Cliente salvo.')}
-function finance(){let inflow=totalSales()+db.transactions.filter(t=>t.type==='entrada').reduce((s,t)=>s+t.value,0),outflow=db.transactions.filter(t=>t.type==='saida').reduce((s,t)=>s+t.value,0);let all=[...db.transactions,...db.sales.map(s=>({date:s.date,desc:'Venda #'+s.id.slice(-5).toUpperCase(),type:'entrada',value:s.total}))].sort((a,b)=>b.date.localeCompare(a.date)).filter(t=>matches(t.desc,t.type,t.date));return head('Financeiro','Acompanhe as movimentações e o fluxo de caixa.',button('+ Nova movimentação','transactionForm()'))+'<div class="metrics">'+metric('Entradas',brl(inflow),'Vendas e outras receitas','+')+metric('Saídas',brl(outflow),'Despesas registradas','−')+metric('Saldo atual',brl(inflow-outflow),'Total disponível','$')+'</div>'+panel('Movimentações','', '<div class="toolbar">'+searchBox('Buscar movimentação...')+'</div>'+table(['Data','Descrição','Tipo','Valor'],all.map(t=>tr(dateBR(t.date),esc(t.desc),tag(t.type==='entrada'?'Entrada':'Saída',t.type==='entrada'?'':'out'),'<strong style="color:'+(t.type==='entrada'?'#24764f':'#ad4d4d')+'">'+(t.type==='entrada'?'+':'−')+brl(t.value)+'</strong>'))))}
+function financeEntries(){
+ return [...db.transactions.map((t,index)=>({...t,index,sale:false})),...db.sales.map((s,index)=>({index,sale:true,date:s.date,desc:'Venda #'+s.id.slice(-5).toUpperCase(),type:'entrada',value:s.total,removedFinance:s.removedFinance}))]
+}
+function monthlyIncome(entries,now=today()){
+ const [year,month,day]=now.split('-').map(Number)
+ return ['#1745d1','#d97706','#13927c'].map((color,i)=>{
+  const date=new Date(year,month-1-i,1,12)
+  const prefix=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'
+  const values=Array(i?new Date(year,month-i,0).getDate():day).fill(0)
+  for(const t of entries){
+   if(t.removedFinance||t.type!=='entrada'||!t.date?.startsWith(prefix))continue
+   const j=Number(t.date.slice(8,10))-1
+   if(j>=0&&j<values.length)values[j]=money(values[j]+num(t.value))
+  }
+  return {color,values,label:date.toLocaleDateString('pt-BR',{month:'long',year:'numeric'}),total:money(values.reduce((s,v)=>s+v,0))}
+ })
+}
+function incomeGraph(entries){
+ const months=monthlyIncome(entries)
+ const peak=Math.max(1,...months.flatMap(m=>m.values))
+ const unit=10**Math.floor(Math.log10(peak/4))
+ const top=Math.ceil(peak/4/unit)*unit*4
+ const x=d=>92+(d-1)*26,y=v=>194-174*v/top
+ const legend=months.map((m,i)=>`<div style="flex:1;min-width:145px;border-left:4px solid ${m.color};padding-left:12px"><span style="text-transform:capitalize;font-size:13px">${m.label}</span><br><strong style="font-size:${i?16:19}px;color:${i?'#333':m.color}">${brl(m.total)}</strong></div>`).join('')
+ const grid=[0,1,2,3,4].map(k=>{
+  const value=top*k/4,h=y(value)
+  return `<path d="M92 ${h}H872" stroke="#e5e7eb"/><text x="82" y="${h+4}" text-anchor="end">${value.toLocaleString('pt-BR',{notation:'compact',maximumFractionDigits:2})}</text>`
+ }).join('')
+ const ticks=[1,5,10,15,20,25,31].map(d=>`<text x="${x(d)}" y="217" text-anchor="middle">${d}</text>`).join('')
+ const lines=months.map((m,i)=>{
+  const coords=m.values.map((v,j)=>x(j+1)+','+y(v)).join(' ')
+  return `<polyline points="${coords}" fill="none" stroke="${m.color}" stroke-width="${i?2.5:4}" stroke-linejoin="round" stroke-linecap="round"/>`+m.values.map((v,j)=>v||j===m.values.length-1?`<circle cx="${x(j+1)}" cy="${y(v)}" r="${i?3:4.5}" fill="${m.color}" stroke="white"/>`:'').join('')
+ }).reverse().join('')
+ const hover=Array.from({length:31},(_,j)=>{
+  const info=months.map(m=>m.label+' · '+(j<m.values.length?brl(m.values[j]):'—')).join(' | ')
+  return `<rect x="${x(j+1)-13}" y="8" width="26" height="193" fill="transparent" data-info="Dia ${j+1} · ${esc(info)}" onpointerenter="showIncomeDay(this)" onclick="showIncomeDay(this)"/>`
+ }).join('')
+ return panel('Entradas diárias','Valores em reais por dia do mês · mês atual até hoje',
+ `<div style="display:flex;flex-wrap:wrap;gap:16px;margin:18px 0">${legend}</div><div style="overflow:auto"><svg viewBox="0 0 900 230" role="img" aria-label="Entradas diárias dos últimos três meses" style="display:block;width:100%;min-width:610px;max-height:320px;font-size:12px;fill:#555">${grid}${ticks}${lines}${hover}</svg></div><small id="incomeDay">Passe o cursor ou toque no gráfico para comparar um dia.</small>`)
+}
+function showIncomeDay(el){$('#incomeDay').textContent=el.dataset.info}
+async function toggleFinance(sale,index){
+ const t=(sale?db.sales:db.transactions)[index]
+ if(!t||conflict)return
+ const removing=!t.removedFinance
+ if(removing&&!confirm('Remover '+(sale?'venda #'+t.id.slice(-5):t.desc)+' de '+brl(sale?t.total:t.value)+' do Financeiro? Os totais serão recalculados. A venda ou OS original será preservada.'))return
+ t.removedFinance=removing
+ save();await queue
+ if(!conflict){render();toast(removing?'Movimentação removida.':'Movimentação restaurada.')}
+}
+function finance(){
+ const all=financeEntries(),active=all.filter(t=>!t.removedFinance),removed=filter==='Removidas'
+ const sum=type=>active.reduce((s,t)=>s+(t.type===type?num(t.value):0),0)
+ const inflow=sum('entrada'),outflow=sum('saida')
+ const list=all.filter(t=>!!t.removedFinance===removed&&matches(t.desc,t.type,t.date)).sort((a,b)=>b.date.localeCompare(a.date))
+ const toolbar='<div class="toolbar">'+searchBox('Buscar movimentação...')+rowAction(removed?'Voltar às movimentações':'Removidas',removed?"filter='todos';render()":"filter='Removidas';render()")+'</div>'
+ const rows=list.map(t=>tr(dateBR(t.date),esc(t.desc),tag(t.type==='entrada'?'Entrada':'Saída',t.type==='entrada'?'':'out'),'<strong>'+(t.type==='entrada'?'+':'−')+brl(t.value)+'</strong>',rowAction(removed?'Restaurar':'Remover','toggleFinance('+t.sale+','+t.index+')')))
+ return head('Financeiro','Acompanhe as movimentações e o fluxo de caixa.',button('+ Nova movimentação','transactionForm()'))+'<div class="metrics">'+metric('Entradas',brl(inflow),'Vendas e outras receitas','+')+metric('Saídas',brl(outflow),'Despesas registradas','−')+metric('Saldo atual',brl(inflow-outflow),'Total disponível','$')+'</div>'+incomeGraph(active)+panel(removed?'Movimentações removidas':'Movimentações','',toolbar+table(['Data','Descrição','Tipo','Valor','Ações'],rows))
+}
 function transactionForm(){modal('Nova movimentação','<form onsubmit="saveTransaction(event)">'+field('Descrição','desc','','text','required')+'<label class="form-label">Tipo</label><select class="input" name="type"><option value="entrada">Entrada</option><option value="saida">Saída</option></select>'+field('Valor (R$)','value','','number','min="0.01" step="0.01" required')+field('Data','date',today(),'date','required')+formActions()+'</form>')}
 function saveTransaction(e){e.preventDefault();let f=new FormData(e.target);if(!f.get('desc').trim())return;db.transactions.unshift({id:uid(),desc:f.get('desc').trim(),type:f.get('type'),value:num(f.get('value')),date:f.get('date')});save();closeModal();render();toast('Movimentação registrada.')}
 function reports(){let by={};db.sales.forEach(s=>s.items.forEach(i=>{by[i.name]=(by[i.name]||0)+i.qty}));let entries=Object.entries(by).sort((a,b)=>b[1]-a[1]);return head('Relatórios','Indicadores para analisar sua operação.',button('Exportar vendas CSV','exportSales()','secondary'))+'<div class="metrics">'+metric('Faturamento',brl(totalSales()),'Todas as vendas','$')+metric('Ticket médio',brl(db.sales.length?totalSales()/db.sales.length:0),'Por venda','▥')+metric('Total de vendas',db.sales.length,'Pedidos concluídos','▦')+metric('Clientes cadastrados',db.customers.length,'Base atual','♙')+'</div><div class="dashboard-grid">'+panel('Vendas por dia','Últimos 7 dias',chart())+panel('Produtos mais vendidos','Quantidade acumulada',entries.length?entries.map(i=>'<div class="top-product"><span class="product-icon">◈</span><strong>'+esc(i[0])+'</strong><span class="right">'+i[1]+' un.</span></div>').join(''):'<p>Sem vendas.</p>')+'</div>'}
