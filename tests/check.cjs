@@ -31,5 +31,13 @@ db.products[0].stock=4
 assert.ok(finish(multi,true)&&multi.delivered)
 assert.equal(db.products[0].stock,0)
 assert.equal(finish(multi,true),false)
+const external={...multi,done:false,items:[{kind:'external',id:'outside',vehicle:'1',name:'Bomba',supplier:'Privado',price:150,qty:2,discount:15}],discount:0,extra:0}
+Object.assign(external,totals(external))
+assert.equal(external.total,285)
+assert.ok(receipt(external).includes('Bomba')&&!receipt(external).includes('Privado'))
+assert.ok(finish(external,false))
+assert.equal(db.products.length,2)
+assert.equal(db.products[0].stock,0)
+console.log('Peça externa verificada')
 `,{assert,document:{addEventListener(){}},window:{addEventListener(){}},localStorage:{getItem(){return null}}})
 console.log('Cálculo, saldo insuficiente e baixa única verificados.')
