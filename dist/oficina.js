@@ -124,6 +124,45 @@ function customers(){return head('Clientes','Cadastre o responsável pelo veícu
 function editForm(title,fields,submit){modal(title,'<form><div class="form-grid">'+fields+'</div>'+formActions()+'</form>');$('.dialog form').onsubmit=e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target));for(let k in f)f[k]=f[k].trim();if(submit(f)===false)return;save();closeModal();render();toast('Cadastro salvo.')}}
 function customerForm(id){let c=find(db.customers,id)||{};editForm(id?'Editar cliente':'Novo cliente',field('Nome','name',c.name,'text','required')+field('Telefone','phone',c.phone,'tel')+field('E-mail','email',c.email,'email')+field('CPF ou CNPJ (opcional)','doc',c.doc),f=>{if(!f.name)return false;if(id)Object.assign(c,f);else db.customers.push({...f,id:uid()})})}
 function selectField(label,name,list,selected,change='',required=true){return '<label><span class="form-label">'+label+'</span><select '+(required?'required ':'')+'class="input" name="'+name+'" onchange="'+change+'"><option value="">Selecione</option>'+list.map(([id,t])=>'<option value="'+id+'" '+(id===selected?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label>'}
+function mechanicNames(){
+ const archived=new Set((db.archivedMechanics||[]).map(osNorm))
+ const history=db.orders.flatMap(o=>(o.cars||[o.car]).map(v=>v?.mechanic||v?.tech)).filter(n=>n&&!archived.has(osNorm(n)))
+ return [...new Map([...history,...(db.mechanics||[])].map(n=>[osNorm(n),n])).values()].sort((a,b)=>a.localeCompare(b,'pt-BR'))
+}
+function mechanicsPage(){
+ const rows=mechanicNames().map((name,i)=>{
+  if(!osNorm(name).includes(osNorm(query)))return ''
+  const active=db.orders.filter(o=>!o.done&&!o.cancelled&&!o.removedFromHistory&&(o.cars||[o.car]).some(v=>osNorm(v?.message||v?.mechanic||v?.tech)===osNorm(name))).length
+  return tr(esc(name),active,'<div class="actions">'+rowAction('Editar','mechanicForm('+i+')')+rowAction('Remover','removeMechanic('+i+')')+'</div>')
+ }).filter(Boolean)
+ return head('Mecânicos','Cadastre os profissionais disponíveis nas ordens de serviço.',button('+ Novo mecânico','mechanicForm()'))+panel('Lista de mecânicos','', '<div class="toolbar">'+searchBox('Buscar mecânico...')+'</div>'+table(['Nome','Ordens em aberto','Ações'],rows,'Nenhum mecânico encontrado.'))
+}
+function mechanicForm(index){
+ const names=mechanicNames(),old=names[index]
+ editForm(old?'Editar mecânico':'Novo mecânico',field('Nome do mecânico','name',old||'','text','required maxlength="80"'),f=>{
+  if(!osNorm(f.name)||names.some((n,i)=>i!==index&&osNorm(n)===osNorm(f.name))){toast('Informe um nome que ainda não esteja cadastrado.');return false}
+  if(old){
+   if(osNorm(old)!==osNorm(f.name))(db.archivedMechanics??=[]).push(old)
+   names[index]=f.name
+   for(const o of db.orders.filter(o=>!o.done&&!o.cancelled)){
+    for(const v of [...(o.cars||[]),o.car])if(v&&osNorm(v.message||v.mechanic||v.tech)===osNorm(old)){
+     v.mechanic=v.message=f.name
+     if(v.tech)v.tech=f.name
+    }
+    if(osNorm(o.tech)===osNorm(old))o.tech=f.name
+   }
+  }else names.push(f.name)
+  db.mechanics=names
+ })
+}
+async function removeMechanic(index){
+ const names=mechanicNames(),name=names[index]
+ if(!name||conflict||!confirm('Remover '+name+' da lista de mecânicos? As ordens existentes serão preservadas.'))return
+ db.mechanics=names.filter(n=>n!==name)
+ ;(db.archivedMechanics??=[]).push(name)
+ save();await queue
+ if(!conflict){render();toast('Mecânico removido.')}
+}
 function carsPage(){return head('Veículos','Consulte o histórico por placa ou proprietário.',button('+ Novo veículo','carForm()'))+panel('Veículos cadastrados','',searchBox('Buscar placa, modelo ou cliente...')+table(['Placa','Marca e modelo','Ano','Cliente','Ordens',''],db.cars.filter(c=>matches(c.plate,c.model,owner(c.customer))).map(c=>tr(esc(c.plate),esc([c.brand,c.model].filter(Boolean).join(' ')),esc(c.year),esc(owner(c.customer)),db.orders.filter(o=>(o.cars||[o.car]).some(v=>v.id===c.id)).length,rowAction('Editar',"carForm('"+c.id+"')")+' '+rowAction('Histórico',"historyCar('"+c.id+"')")))))}
 function historyCar(id){modal('Histórico do veículo',orderTable(db.orders.filter(o=>(o.cars||[o.car]).some(v=>v.id===id))))}
 function carForm(id,customer){if(!db.customers.length)return customerForm();let c=find(db.cars,id)||{};editForm(id?'Editar veículo':'Novo veículo',selectField('Cliente','customer',db.customers.map(x=>[x.id,x.name]),c.customer||customer)+field('Placa','plate',c.plate,'text','required maxlength="10"')+field('Marca','brand',c.brand)+field('Carro / modelo','model',c.model,'text','required')+field('Cor','color',c.color),f=>{f.plate=clean(f.plate);if(!f.model||!f.plate||db.cars.some(v=>v.plate===f.plate&&v.id!==id)){toast('Confira o modelo e a placa. A placa deve ser única.');return false}if(id)Object.assign(c,f);else db.cars.push({...f,id:uid()})})}
@@ -363,7 +402,7 @@ function newOrder(id,step=id?2:0){
    const catalog=[...db.products,...(db.jobs||[])]
    const mechanicOptions=()=>{
     const selected=v.message??v.tech??''
-    const names=[selected,...(db.mechanics||[]),...db.orders.flatMap(order=>(order.cars||[order.car]).map(car=>car?.mechanic||car?.tech))]
+    const names=[selected,...mechanicNames()]
     const unique=[...new Map(names.filter(key).reverse().map(n=>[key(n),n])).values()].sort((a,b)=>a.localeCompare(b,'pt-BR'))
     return '<option value="">Selecione o mecânico</option>'+unique.map(n=>'<option value="'+esc(n)+'" '+(n===selected?'selected':'')+'>'+esc(n)+'</option>').join('')
    }
@@ -383,7 +422,7 @@ function newOrder(id,step=id?2:0){
    $('#osMechanic').onchange=e=>pickMechanic(e.target.value)
    bind('newMechanic',()=>pop('Cadastrar mecânico',field('Nome do mecânico','name','','text','required maxlength="80"'),f=>{
     if(!key(f.name))return 'Informe o nome.'
-    const names=db.mechanics??=[]
+    const names=db.mechanics=mechanicNames()
     const existing=names.find(n=>key(n)===key(f.name))
     if(!existing){names.push(f.name);save()}
     pickMechanic(existing||f.name)
