@@ -271,10 +271,19 @@ function newOrder(id,step=id?2:0){
     }
     let x={id:uid(),name:f.name,price:num(f.price)}
     if(f.kind==='part')db.products.push(Object.assign(x,{stock:num(f.stock),sku:f.sku,min:1,cost:0,category:'Peças'}));else(db.jobs??=[]).push(x)
-    catalog.push(x);pool.push(x);save();a.kind.value=f.kind;syncKind();a.lookupItem.value=x.name+' · '+(x.sku||x.id);a.lookupItem.oninput();preview();queueMicrotask(()=>line.requestSubmit())},'Cadastrar e adicionar à OS'))
+    catalog.push(x);if(f.kind==='part')pool.push(x);$('#catOS').append(new Option(x.name,x.name+' · '+(x.sku||x.id)));save();a.kind.value=f.kind;syncKind();a.lookupItem.value=x.name+' · '+(x.sku||x.id);a.lookupItem.oninput();preview();queueMicrotask(()=>line.requestSubmit())},'Cadastrar e adicionar à OS'))
    line.onsubmit=async e=>{e.preventDefault();if(box.inert)return;const f=val(line),x=lookup()
     if(f.kind==='part'&&!x?.sku)return toast('Selecione uma peça cadastrada pelo nome ou código.')
-    const l={...f,name:ext()?([x?.name||f.lookupItem,f.itemDescription].filter(Boolean).join(' — ')||'Peça externa'):(f.itemDescription||x?.name||'Serviço'),id:ext()?uid():x?.id||uid(),qty:num(f.qty),price:num(f.price),discount:num(f.discount),vehicle:v.id}
+    let serviceName=''
+    if(f.kind==='service'){
+     const matches=serviceMatches(f.lookupItem)
+     if(matches.length>1)return toast('Escolha o serviço na lista de resultados.')
+     const job=matches[0]
+     serviceName=job?.name||f.lookupItem||f.itemDescription
+     if(!serviceName)return toast('Pesquise ou digite o nome do serviço.')
+     if(job)f.jobId=job.id
+    }
+    const l={...f,name:ext()?([x?.name||f.lookupItem,f.itemDescription].filter(Boolean).join(' — ')||'Peça externa'):(serviceName||f.itemDescription||x?.name),id:ext()?uid():f.jobId||x?.id||uid(),qty:num(f.qty),price:num(f.price),discount:num(f.discount),vehicle:v.id}
     if(costLine(l)<0)return toast('O desconto não pode ultrapassar o valor do item.')
     const external=ext()?{kind:'external',name:f.lookupItem||l.name,price:l.price}:null
     o.items.push(l)
@@ -288,7 +297,7 @@ function newOrder(id,step=id?2:0){
     line.reset();a.kind.value=kind;syncKind();preview();list();toast('Item salvo na OS.')
    }
    function list(){
-    $('#listed').innerHTML=rows(['part','external','service'],kind=>'<h3>'+(kind==='part'?'Peças do estoque':kind==='external'?'Peças externas · sem baixa no estoque':'Serviços')+'</h3><input class="search" type="search" placeholder="Filtrar itens">'+table(['Descrição','Técnico','Qtd.','Preço','Desconto','Total',''],o.items.map((l,i)=>l.vehicle===v.id&&l.kind===kind?tr(esc(l.name)+(l.supplier?'<br><small>Fornecedor: '+esc(l.supplier)+'</small>':''),esc(l.tech),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)),act('Remover','drop'+i)):'').filter(Boolean)))
+    $('#listed').innerHTML=rows(['part','external','service'],kind=>'<h3>'+(kind==='part'?'Peças do estoque':kind==='external'?'Peças externas · sem baixa no estoque':'Serviços')+'</h3><input class="search" type="search" placeholder="Filtrar itens">'+table(['Descrição','Técnico','Qtd.','Preço','Desconto','Total',''],o.items.map((l,i)=>l.vehicle===v.id&&l.kind===kind?tr(esc(itemTitle(l))+(l.supplier?'<br><small>Fornecedor: '+esc(l.supplier)+'</small>':''),esc(l.tech),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)),act('Remover','drop'+i)):'').filter(Boolean)))
     $('#listed').querySelectorAll('input').forEach(input=>input.oninput=()=>input.nextElementSibling.querySelectorAll('tbody tr').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(input.value.toLowerCase())))
     o.items.forEach((l,i)=>bind('drop'+i,async()=>{if(box.inert)return;o.items.splice(i,1);if(!await commit())o.items.splice(i,0,l);list()}));update()
    }list()
@@ -369,9 +378,23 @@ function shareMenu(o){
   window.open('https://wa.me/'+n+'?text='+encodeURIComponent(doc.textContent.replace('Ordem de serviço',$('[name=title]').value==='quote'?'Orçamento':'Ordem de serviço')),'_blank','noopener,noreferrer')
  }
 }
+function serviceMatches(value){
+ const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()
+ const q=norm(value),jobs=db.jobs||[]
+ if(!q)return []
+ const exact=jobs.filter(j=>[j.name,j.id,j.name+' · '+j.id].some(t=>norm(t)===q))
+ return exact.length?exact:jobs.filter(j=>norm(j.name).includes(q))
+}
+function itemTitle(l){
+ if(l.kind!=='service'||(l.name&&l.name!=='Serviço'))return l.name
+ const match=find(db.jobs||[],l.id)
+ if(match)return match.name
+ const results=serviceMatches(l.lookupItem)
+ return results.length===1?results[0].name:l.lookupItem||l.name
+}
 function receipt(o){
  if(!o.cars)return legacyReceipt(o)
- return '<article class="paper"><h3>'+esc(db.name)+'</h3>'+esc(db.contact)+'<p>Ordem de serviço · '+osNo(o)+' · '+(o.cancelled?'Cancelada':o.delivered?'Entregue':o.done?'Finalizada':'Em andamento')+'<br>Entrada '+dateBR(o.date)+' '+esc(o.opened?.slice(11))+' · '+esc(o.local||'Interno')+(o.closed?' · Fechamento '+esc(o.closed):'')+'</p><b>Cliente</b><p>'+[o.client.name,o.client.phone,o.client.doc,o.client.email].filter(Boolean).map(esc).join(' · ')+'</p>'+o.cars.map(v=>'<b>'+esc(carLabel(v))+'</b><p>'+[v.color,v.km&&v.km+' km'].filter(Boolean).map(esc).join(' · ')+'</p>'+table(['Descrição','Qtd.','Unitário','Desc.','Total'],o.items.filter(l=>l.vehicle===v.id).map(l=>tr(esc(l.name),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)))))+'<p style="white-space:pre-wrap">'+[v.notes].filter(Boolean).map(esc).join('\n')+'</p>').join('')+'<p>Adicional '+esc(o.extraName)+' '+brl(o.extra)+' · Desconto geral '+brl(o.discount)+'</p><div class="cart-total">Total <span>'+brl(o.total)+'</span></div><div class="sign">Assinatura do cliente</div><small>Documento sem valor fiscal.</small></article>'
+ return '<article class="paper"><h3>'+esc(db.name)+'</h3>'+esc(db.contact)+'<p>Ordem de serviço · '+osNo(o)+' · '+(o.cancelled?'Cancelada':o.delivered?'Entregue':o.done?'Finalizada':'Em andamento')+'<br>Entrada '+dateBR(o.date)+' '+esc(o.opened?.slice(11))+' · '+esc(o.local||'Interno')+(o.closed?' · Fechamento '+esc(o.closed):'')+'</p><b>Cliente</b><p>'+[o.client.name,o.client.phone,o.client.doc,o.client.email].filter(Boolean).map(esc).join(' · ')+'</p>'+o.cars.map(v=>'<b>'+esc(carLabel(v))+'</b><p>'+[v.color,v.km&&v.km+' km'].filter(Boolean).map(esc).join(' · ')+'</p>'+table(['Descrição','Qtd.','Unitário','Desc.','Total'],o.items.filter(l=>l.vehicle===v.id).map(l=>tr(esc(itemTitle(l)),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)))))+'<p style="white-space:pre-wrap">'+[v.notes].filter(Boolean).map(esc).join('\n')+'</p>').join('')+'<p>Adicional '+esc(o.extraName)+' '+brl(o.extra)+' · Desconto geral '+brl(o.discount)+'</p><div class="cart-total">Total <span>'+brl(o.total)+'</span></div><div class="sign">Assinatura do cliente</div><small>Documento sem valor fiscal.</small></article>'
 }
 function legacyReceipt(o){
  const c=o.client,v=o.car
