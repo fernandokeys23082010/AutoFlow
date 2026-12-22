@@ -177,10 +177,10 @@ function newOrder(id,step=id?2:0){
   if(s===2){
    const catalog=[...db.products,...(db.jobs||[])]
    stage.innerHTML=`<div class="toolbar">${selectField('Veículo em atendimento','current',o.cars.map(x=>[x.id,carLabel(x)]),v.id)+act('+ Outro veículo','another')}</div>
-   <div id="info" class="fields">${field('Técnico responsável','tech',v.tech)+selectField('Status','status',[['open','Abertura'],['work','Em andamento'],['ready','Serviço finalizado']],v.status||'work')+field('KM atual','km',v.km,'number','min="0"')+area('internal','Anotações internas · privadas',v.internal)+area('diagnosis','Diagnóstico e solução',v.diagnosis)+area('notes','Observações na nota',v.notes)}</div>
+   <div id="info" class="fields">${area('message','Mensagem interna · não sai na nota',v.message)+selectField('Status','status',[['open','Abertura'],['work','Em andamento'],['ready','Serviço finalizado']],v.status||'work')+field('KM atual','km',v.km,'number','min="0"')+area('internal','Anotações internas · privadas',v.internal)+area('diagnosis','Diagnóstico e solução',v.diagnosis)+area('notes','Observações na nota',v.notes)}</div>
    <div class="toolbar">${act('Fotos ('+(v.photos||[]).length+')','photos')+act('Desfazer alterações','undo')}</div>
    <form id="lineform"><h3>Produtos e serviços</h3><div class="fields">${field('Pesquisar cadastro','lookupItem','','search','list="catOS" placeholder="Nome ou código"')}<datalist id="catOS">${rows(catalog,x=>'<option value="'+esc(x.name+' · '+(x.sku||x.id))+'">')}</datalist>
-   ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque']],'service')+field('Fornecedor (opcional)','supplier','','text','placeholder="Autopeça de origem"')+field('Descrição (opcional)','itemDescription','','text','placeholder="Pode deixar em branco"')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')+field('Técnico do item','tech',v.tech)}</div>
+   ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque']],'service')+field('Fornecedor (opcional)','supplier','','text','placeholder="Autopeça de origem"')+field('Descrição (opcional)','itemDescription','','text','placeholder="Pode deixar em branco"')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')+field('Técnico do item (opcional)','tech','')}</div>
    <div class="toolbar"><b id="preview"></b><div class="actions">${act('+ Novo produto ou serviço','create')}${act('Limpar','clear')}<button class="button app-primary small">Adicionar item</button></div></div></form>
    <div id="listed"></div><div class="modal-actions">${act('Continuar para pagamentos','next','app-primary')}</div>`
    stage.querySelector('[name=current]').onchange=e=>{index=o.cars.findIndex(x=>x.id===e.target.value);draw()}
@@ -196,18 +196,56 @@ function newOrder(id,step=id?2:0){
    a.itemDescription.setCustomValidity('')
    const lookup=()=>catalog.find(x=>x.name+' · '+(x.sku||x.id)===a.lookupItem.value)
    function preview(){$('#preview').textContent='Total do item · '+brl(num(a.qty.value)*num(a.price.value)-num(a.discount.value))}
-   a.lookupItem.oninput=()=>{let x=lookup();if(x){a.itemDescription.value=x.name;a.price.value=x.price;a.kind.value=x.sku?'part':'service'}}
+   const input=a.lookupItem,ext=()=>a.kind.value==='external'
+   const key=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()
+   const previous=[...(db.externalParts||[]),...o.items,...db.orders.flatMap(order=>order.items||[])].filter(x=>x.kind==='external')
+   const pool=[...new Map(previous.map(x=>[key(x.name),x]).reverse()).values(),...db.products]
+   const options=document.createElement('div')
+   options.className='optionsOS';options.hidden=true;options.style.cssText='margin:4px 0;gap:3px;max-height:170px'
+   const wrapper=document.createElement('div'),label=input.closest('label')
+   label.before(wrapper);wrapper.append(label,options)
+   function chooseExternal(x){
+    input.value=x.name;a.price.value=x.price;options.hidden=true;preview()
+   }
+   function suggest(){
+    options.replaceChildren();options.hidden=true
+    const q=key(input.value)
+    if(!ext()||!q)return
+    for(const x of pool.filter(x=>key(x.name).includes(q)||key(x.sku).includes(q))){
+     const b=document.createElement('button');b.type='button';b.style.padding='8px'
+     b.textContent=x.name+(x.sku?' · '+x.sku:'')+' · '+brl(x.price)
+     b.onclick=()=>chooseExternal(x);options.append(b)
+    }
+    options.hidden=!options.childElementCount
+   }
+   input.oninput=()=>{
+    if(ext()){suggest();return}
+    let x=lookup();if(x){a.itemDescription.value=x.name;a.price.value=x.price;a.kind.value=x.sku?'part':'service'}
+   }
+   input.onfocus=suggest
    function syncKind(){
-    const external=a.kind.value==='external'
+    const external=ext()
+    options.hidden=true
     a.supplier.closest('label').hidden=!external
     a.supplier.disabled=!external
-    a.lookupItem.disabled=external
-    if(external)a.lookupItem.value=''
-    a.itemDescription.placeholder=external?'Ex.: filtro de óleo comprado sob encomenda':'Pode deixar em branco'
+    input.disabled=false
+    input.autocomplete='off'
+    if(external)input.removeAttribute('list');else input.setAttribute('list','catOS')
+    input.placeholder=external?'Buscar ou digitar uma peça':'Nome ou código'
+    label.querySelector('span').textContent=external?'Nome da peça externa':'Pesquisar cadastro'
+    a.itemDescription.placeholder=external?'Detalhes opcionais':'Pode deixar em branco'
    }
-   a.kind.onchange=syncKind
+   a.kind.onchange=()=>{const x=lookup();if(ext()&&x){input.value=x.name;if(a.itemDescription.value===x.name)a.itemDescription.value=''}syncKind()}
    line.oninput=preview;preview();syncKind();bind('clear',()=>{line.reset();syncKind();preview()})
-   bind('create',()=>pop('Cadastrar peça ou serviço',selectField('Tipo','kind',[['part','Peça'],['service','Serviço']],'part')+field('Nome','name','','text','required placeholder="Ex.: jogo de velas"')+field('Estoque inicial','stock',0,'number','min="0"')+field('Preço','price',0,'number','min="0" step=".01" required'),f=>{
+   function newExternal(){
+    pop('Cadastrar peça externa',field('Nome','name',input.value,'text','required')+field('Preço','price',a.price.value,'number','min="0" step=".01" required'),f=>{
+     if(!f.name)return 'Informe o nome.'
+     const x={kind:'external',name:f.name,price:num(f.price)}
+     db.externalParts=[x,...(db.externalParts||[]).filter(y=>key(y.name)!==key(x.name))]
+     save();pool.unshift(x);chooseExternal(x)
+    })
+   }
+   bind('create',()=>ext()?newExternal():pop('Cadastrar peça ou serviço',selectField('Tipo','kind',[['part','Peça'],['service','Serviço']],'part')+field('Nome','name','','text','required placeholder="Ex.: jogo de velas"')+field('Estoque inicial','stock',0,'number','min="0"')+field('Preço','price',0,'number','min="0" step=".01" required'),f=>{
     if(!f.name)return 'Informe o nome.'
     if(f.kind==='part'){
      let next=db.products.length+1
@@ -218,9 +256,9 @@ function newOrder(id,step=id?2:0){
     save();catalog.push(x);a.kind.value=f.kind;syncKind();a.lookupItem.value=x.name+' · '+(x.sku||x.id);a.lookupItem.oninput();preview()}))
    line.onsubmit=e=>{e.preventDefault();const f=val(line),x=lookup()
     if(f.kind==='part'&&!x?.sku)return toast('Selecione uma peça cadastrada pelo nome ou código.')
-    const l={...f,name:(f.itemDescription||"").trim()||x?.name||(f.kind==='external'?'Peça externa':'Serviço'),id:x?.id||uid(),qty:num(f.qty),price:num(f.price),discount:num(f.discount),vehicle:v.id}
+    const l={...f,name:ext()?([x?.name||f.lookupItem,f.itemDescription].filter(Boolean).join(' — ')||'Peça externa'):(f.itemDescription||x?.name||'Serviço'),id:ext()?uid():x?.id||uid(),qty:num(f.qty),price:num(f.price),discount:num(f.discount),vehicle:v.id}
     if(costLine(l)<0)return toast('O desconto não pode ultrapassar o valor do item.')
-    o.items.push(l);dirty=true;line.reset();syncKind();preview();list()}
+    o.items.push(l);if(ext()&&!pool.some(p=>key(p.name)===key(l.name)))pool.unshift(l);dirty=true;line.reset();syncKind();preview();list()}
    function list(){
     $('#listed').innerHTML=rows(['part','external','service'],kind=>'<h3>'+(kind==='part'?'Peças do estoque':kind==='external'?'Peças externas · sem baixa no estoque':'Serviços')+'</h3><input class="search" type="search" placeholder="Filtrar itens">'+table(['Descrição','Técnico','Qtd.','Preço','Desconto','Total',''],o.items.map((l,i)=>l.vehicle===v.id&&l.kind===kind?tr(esc(l.name)+(l.supplier?'<br><small>Fornecedor: '+esc(l.supplier)+'</small>':''),esc(l.tech),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)),act('Remover','drop'+i)):'').filter(Boolean)))
     $('#listed').querySelectorAll('input').forEach(input=>input.oninput=()=>input.nextElementSibling.querySelectorAll('tbody tr').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(input.value.toLowerCase())))
@@ -249,9 +287,9 @@ function newOrder(id,step=id?2:0){
    if(!o.client||!o.date){draw(0);toast('Selecione o cliente e informe a abertura.');return false}
    if(!o.cars.length){draw(1);toast('Adicione um veículo.');return false}
    if(o.extra<0||due(o)<0){toast('Confira o adicional, o desconto e o saldo.');return false}
-   if(mode&&o.cars.some(x=>!x.tech?.trim())){toast('Informe o técnico de cada veículo.');return false}
+
    if(mode&&!finish(o,mode==='deliver')){toast('Estoque insuficiente para finalizar.');return false}
-   o.car=o.cars[0];o.km=o.car.km;o.tech=o.car.tech;o.internal=o.cars.map(x=>x.internal).filter(Boolean).join('\n')
+   o.car=o.cars[0];o.km=o.car.km;o.tech=o.car.tech;o.internal=o.cars.flatMap(x=>[x.message,x.internal]).filter(Boolean).join('\n')
    o.cars.forEach(x=>{let car=find(db.cars,x.id);if(car&&x.km)car.km=x.km})
    if(find(db.orders,o.id))db.orders=db.orders.map(x=>x.id===o.id?structuredClone(o):x)
    else{db.orders.unshift(structuredClone(o));db.next++}
@@ -302,12 +340,12 @@ function shareMenu(o){
 }
 function receipt(o){
  if(!o.cars)return legacyReceipt(o)
- return '<article class="paper"><h3>'+esc(db.name)+'</h3>'+esc(db.contact)+'<p>Ordem de serviço · '+osNo(o)+' · '+(o.cancelled?'Cancelada':o.delivered?'Entregue':o.done?'Finalizada':'Em andamento')+'<br>Entrada '+dateBR(o.date)+' '+esc(o.opened?.slice(11))+' · '+esc(o.local||'Interno')+(o.closed?' · Fechamento '+esc(o.closed):'')+'</p><b>Cliente</b><p>'+[o.client.name,o.client.phone,o.client.doc,o.client.email].filter(Boolean).map(esc).join(' · ')+'</p>'+o.cars.map(v=>'<b>'+esc(carLabel(v))+'</b><p>'+[v.color,v.km&&v.km+' km',v.tech&&'Técnico: '+v.tech].filter(Boolean).map(esc).join(' · ')+'</p>'+table(['Descrição','Qtd.','Unitário','Desc.','Total'],o.items.filter(l=>l.vehicle===v.id).map(l=>tr(esc(l.name),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)))))+'<p style="white-space:pre-wrap">'+[v.diagnosis,v.notes].filter(Boolean).map(esc).join('\n')+'</p>').join('')+'<p>Adicional '+esc(o.extraName)+' '+brl(o.extra)+' · Desconto geral '+brl(o.discount)+'</p><div class="cart-total">Total <span>'+brl(o.total)+'</span></div><div class="sign">Assinatura do cliente</div><small>Documento sem valor fiscal.</small></article>'
+ return '<article class="paper"><h3>'+esc(db.name)+'</h3>'+esc(db.contact)+'<p>Ordem de serviço · '+osNo(o)+' · '+(o.cancelled?'Cancelada':o.delivered?'Entregue':o.done?'Finalizada':'Em andamento')+'<br>Entrada '+dateBR(o.date)+' '+esc(o.opened?.slice(11))+' · '+esc(o.local||'Interno')+(o.closed?' · Fechamento '+esc(o.closed):'')+'</p><b>Cliente</b><p>'+[o.client.name,o.client.phone,o.client.doc,o.client.email].filter(Boolean).map(esc).join(' · ')+'</p>'+o.cars.map(v=>'<b>'+esc(carLabel(v))+'</b><p>'+[v.color,v.km&&v.km+' km'].filter(Boolean).map(esc).join(' · ')+'</p>'+table(['Descrição','Qtd.','Unitário','Desc.','Total'],o.items.filter(l=>l.vehicle===v.id).map(l=>tr(esc(l.name),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)))))+'<p style="white-space:pre-wrap">'+[v.diagnosis,v.notes].filter(Boolean).map(esc).join('\n')+'</p>').join('')+'<p>Adicional '+esc(o.extraName)+' '+brl(o.extra)+' · Desconto geral '+brl(o.discount)+'</p><div class="cart-total">Total <span>'+brl(o.total)+'</span></div><div class="sign">Assinatura do cliente</div><small>Documento sem valor fiscal.</small></article>'
 }
 function legacyReceipt(o){
  const c=o.client,v=o.car
  return `<article class="paper"><h3>${esc(db.name)}</h3>${esc(db.contact)}
- <p>Ordem de serviço · ${osNo(o)} · ${o.done?'Finalizado':'Em andamento'}<br>Entrada em ${dateBR(o.date)} · Técnico responsável: ${esc(o.tech||'—')}</p>
+ <p>Ordem de serviço · ${osNo(o)} · ${o.done?'Finalizado':'Em andamento'}<br>Entrada em ${dateBR(o.date)}</p>
  <b>Cliente</b><p>${[c.name,c.phone,c.doc,c.email].filter(Boolean).map(esc).join(' · ')}</p>
  <b>Veículo</b><p>${[carLabel(v),v.year,v.color,o.km&&o.km+' km'].filter(Boolean).map(esc).join(' · ')}</p>
  ${table(['Serviços e peças','Qtd.','Unitário','Subtotal'],[tr('Mão de obra · '+esc(o.service),1,brl(o.labor),brl(o.labor)),...o.items.map(i=>tr(esc(i.name),i.qty,brl(i.price),brl(i.qty*i.price)))])}
