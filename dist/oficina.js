@@ -137,7 +137,13 @@ function laborTotal(order){
   return isLabor(title)?sum+costLine(item):sum
  },0))
 }
-function orderTable(list,historyActions=false){return table(['Ordem','Cliente','Veículo','Total','Mão de obra','Situação',''],list.map(o=>tr('<b>'+osNo(o)+'</b><br>'+dateBR(o.date),esc(o.client.name),(o.cars||[o.car]).map(v=>esc(carLabel(v))).join('<br>'),brl(o.total),brl(laborTotal(o)),tag(o.cancelled?'Cancelada':o.delivered?'Entregue':o.done?'Finalizado':'Em andamento',o.done?'':'warn'),'<div class="actions">'+rowAction('Ver OS',"viewOrder('"+o.id+"')")+(historyActions?rowAction(o.removedFromHistory?'Restaurar':'Remover',"toggleHistory('"+o.id+"')"):'')+'</div>')),'Nenhuma ordem encontrada. Use “Nova ordem” para iniciar um atendimento.')}
+function orderTable(list,historyActions=false){
+ const amounts=list.map(laborTotal)
+ const grid=table(['Ordem','Cliente','Veículo','Total','Mão de obra','Situação',''],list.map((o,index)=>tr('<b>'+osNo(o)+'</b><br>'+dateBR(o.date),esc(o.client.name),(o.cars||[o.car]).map(v=>esc(carLabel(v))).join('<br>'),brl(o.total),brl(amounts[index]),tag(o.cancelled?'Cancelada':o.delivered?'Entregue':o.done?'Finalizado':'Em andamento',o.done?'':'warn'),'<div class="actions">'+rowAction('Ver OS',"viewOrder('"+o.id+"')")+(historyActions?rowAction(o.removedFromHistory?'Restaurar':'Remover',"toggleHistory('"+o.id+"')"):'')+'</div>')),'Nenhuma ordem encontrada. Use “Nova ordem” para iniciar um atendimento.')
+ if(!historyActions)return grid
+ const sum=money(amounts.reduce((total,value)=>total+value,0))
+ return grid+'<footer style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:12px;padding:16px 20px;background:#111;color:white;border-radius:9px"><b>Total de mão de obra</b><strong style="font-size:21px;font-variant-numeric:tabular-nums">'+brl(sum)+'</strong></footer>'
+}
 async function toggleHistory(id){
  const o=find(db.orders,id)
  if(!o||conflict)return
