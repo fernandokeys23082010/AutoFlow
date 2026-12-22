@@ -207,7 +207,7 @@ function newOrder(id,step=id?2:0){
    }
    a.kind.onchange=syncKind
    line.oninput=preview;preview();syncKind();bind('clear',()=>{line.reset();syncKind();preview()})
-   bind('create',()=>pop('Novo cadastro',selectField('Tipo','kind',[['part','Peça'],['service','Serviço']],'part')+field('Nome','name','','text','required')+field('Estoque inicial','stock',0,'number','min="0"')+field('Preço','price',0,'number','min="0" step=".01" required'),f=>{
+   bind('create',()=>pop('Cadastrar peça ou serviço',selectField('Tipo','kind',[['part','Peça'],['service','Serviço']],'part')+field('Nome','name','','text','required placeholder="Ex.: jogo de velas"')+field('Estoque inicial','stock',0,'number','min="0"')+field('Preço','price',0,'number','min="0" step=".01" required'),f=>{
     if(!f.name)return 'Informe o nome.'
     if(f.kind==='part'){
      let next=db.products.length+1
