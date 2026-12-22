@@ -259,85 +259,108 @@ const payStyle=`<style>
 .pay-editor .dates label{min-width:0}
 .pay-add{font-size:27px;padding:8px;min-width:48px}
 </style>`
-function mechanicLabor(name,from,to){
- const key=osNorm(name)
- if(!key||!from||!to||from>to)return {base:0,orders:[]}
+let wageFilter={person:'',from:'',to:''}
+function payNames(){
+ const names=[...mechanicNames(),...(db.payRules||[]).map(r=>r.name),...(db.mechanicPayments||[]).map(p=>p.name)]
+ for(const o of db.orders)for(const v of o.cars||[o.car]){
+  const name=v?.mechanic||v?.message||v?.tech||(!o.cars?o.tech:'')
+  if(name&&name.length<=80&&!name.includes('\n'))names.push(name)
+ }
+ return [...new Map(names.filter(osNorm).reverse().map(n=>[osNorm(n),n])).values()].sort((a,b)=>a.localeCompare(b,'pt-BR'))
+}
+function mechanicSelect(selected,onchange=''){
+ return '<label><span class="form-label">Mecânico</span><select class="input" name="mechanic" onchange="'+onchange+'"><option value="">Todos os mecânicos</option>'+payNames().map(n=>'<option value="'+esc(n)+'" '+(osNorm(n)===osNorm(selected)?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>'
+}
+function wageGroup(name,range={}){
+ const same=p=>osNorm(p.name)===osNorm(name)
+ const prior=(db.mechanicPayments||[]).filter(same)
+ const rule=(db.payRules||[]).find(p=>same(p)&&p.mode!=="pending")||prior.find(p=>p.mode==='percent')
  const orders=[]
+ let count=0
  for(const o of db.orders){
-  if(o.cancelled||o.removedFromHistory||!o.date||o.date<from||o.date>to)continue
-  const vehicles=(o.cars||[o.car]).filter(v=>osNorm(v?.mechanic||v?.message||v?.tech||(!o.cars?o.tech:''))===key)
-  if(!vehicles.length)continue
-  const amount=o.cars?laborTotal({...o,items:o.items.filter(l=>vehicles.some(v=>v.id===l.vehicle))}):laborTotal(o)
+  if(o.cancelled||o.removedFromHistory||o.removedFromPayments||o.total<=0||money(due(o))>0||received(o)<=0)continue
+  if((db.wageSettlements||[]).some(p=>same(p)&&p.orders.some(r=>r.id===o.id)))continue
+  if((range.from&&o.date<range.from)||(range.to&&o.date>range.to))continue
+  let amount=0
+  for(const v of o.cars||[o.car]){
+   if(!v||osNorm(v.mechanic||v.message||v.tech||(!o.cars?o.tech:''))!==osNorm(name))continue
+   const labor=o.cars?laborTotal({...o,items:o.items.filter(l=>l.vehicle===v.id)}):laborTotal(o)
+   if(labor>0){amount=money(amount+labor);count++}
+  }
   if(amount>0)orders.push({id:o.id,no:o.no,amount})
  }
- return {orders,base:money(orders.reduce((s,r)=>s+r.amount,0))}
+ const base=money(orders.reduce((s,r)=>s+r.amount,0))
+ const value=!count||!rule?0:rule.mode==='percent'?money(base*rule.rate/100):rule.value
+ return {name,count,base,value,orders,rule}
+}
+function wageGroups(){
+ return payNames().map(name=>wageGroup(name)).filter(g=>g.count||g.rule||(db.payRules||[]).some(p=>osNorm(p.name)===osNorm(g.name)))
 }
 function generalPay(){
- return money((db.mechanicPayments||[]).reduce((s,p)=>s+p.value,0))
-}
-function payDetail(p){
- if(p.mode!=='percent')return esc(p.mode==='fixed'?'Valor fixo':'Valor avulso')
- return p.rate+'% de '+brl(p.base)+' em mão de obra<details><summary style="cursor:pointer">'+p.orders.length+' OS no cálculo</summary>'+p.orders.map(r=>esc(osNo(r))+' · '+brl(r.amount)).join('<br>')+'</details>'
+ return money([...wageGroups(),...(db.wageSettlements||[])].reduce((s,g)=>s+g.value,0))
 }
 function mechanicPayments(){
- const records=db.mechanicPayments||[]
- const add='<button class="button app-primary pay-add" title="Novo pagamento" aria-label="Novo pagamento" onclick="openPayEditor()">+</button>'
- const cards=records.map((p,i)=>`<article class="panel pay-card">
- <div class="pay-name"><h3>Pagamento de ${esc(p.name)}</h3>${rowAction('Remover','removePay('+i+')')}</div>
- <small>${dateBR(p.from)} a ${dateBR(p.to)} · Registrado em ${dateBR(p.date)}</small>
- <div>${payDetail(p)}</div><div class="pay-stat"><span>Valor registrado</span><strong>${brl(p.value)}</strong></div></article>`).join('')
- return payStyle+head('Pagamento dos mecânicos','Registre os valores pagos por período. O registro não faz transferência bancária.',add)+
- '<div class="pay-grid">'+(cards||'<div class="panel" style="text-align:center;padding:36px"><h3>Nenhum pagamento registrado</h3><p>Use o botão + para selecionar um mecânico e calcular o valor.</p>'+button('+ Novo pagamento','openPayEditor()')+'</div>')+'</div>'+
- '<footer class="pay-summary"><b>Pagamentos gerais</b><strong>'+brl(generalPay())+'</strong></footer>'
+ const names=payNames()
+ const groups=wageFilter.person?[wageGroup(wageFilter.person,wageFilter)]:wageGroups().map(g=>wageGroup(g.name,wageFilter))
+ const add='<button class="button app-primary pay-add" title="Acrescentar mecânico" aria-label="Acrescentar mecânico" onclick="wageEditor()">+</button>'
+ const filters='<div class="panel toolbar" style="align-items:end;margin-bottom:16px">'+mechanicSelect(wageFilter.person,'wageFilter.person=this.value;render()')+field('Abertura da OS · de','from',wageFilter.from,'date','onchange="wageFilter.from=this.value;render()"')+field('Até','to',wageFilter.to,'date','onchange="wageFilter.to=this.value;render()"')+rowAction('Limpar filtros',"wageFilter={person:'',from:'',to:''};render()")+'</div>'
+ const cards=groups.map(g=>{
+  const i=names.indexOf(g.name),rule=g.rule
+  const mode=!rule?'Defina a porcentagem ou o valor fixo':rule.mode==='percent'?rule.rate+'% da mão de obra':'Valor fixo por acerto · '+brl(rule.value)
+  return `<article class="panel pay-card">
+   <div class="pay-name"><h3>Pagamento de ${esc(g.name)}</h3>${rowAction('Configurar','wageEditor('+i+')')}</div>
+   <div class="pay-name"><span>Carros a pagar</span><strong>${g.count}</strong></div>
+   <div class="pay-name"><span>Mão de obra das OS pagas</span><strong>${brl(g.base)}</strong></div>
+   <small>${mode}</small>
+   <div class="pay-stat"><b>Total a pagar</b><strong>${rule?brl(g.value):'A definir'}</strong></div>
+   ${g.value>0?button('Marcar como pago ao mecânico','settleWage('+i+')'):''}</article>`
+ }).join('')
+ const total=money(groups.reduce((s,g)=>s+g.value,0))
+ return payStyle+head('Pagamento dos mecânicos','Somente mão de obra de ordens pagas. Cada veículo conta uma vez por OS.',add)+filters+
+ (wageFilter.from&&wageFilter.to&&wageFilter.from>wageFilter.to?'<p>Confira as datas selecionadas.</p>':'')+
+ '<div class="pay-grid">'+(cards||'<div class="panel">Nenhum acerto neste filtro. Use + para acrescentar um mecânico.</div>')+'</div>'+
+ '<footer class="pay-summary"><div><b>Pagamentos gerais</b><br>'+groups.reduce((s,g)=>s+g.count,0)+' carro(s) a pagar'+(groups.some(g=>!g.rule&&g.count)?' · Há valores a definir':'')+'</div><strong>'+brl(total)+'</strong></footer>'
 }
-function openPayEditor(){
- const names=mechanicNames()
- if(!names.length){
-  modal('Novo pagamento','<p>Cadastre um mecânico para começar.</p>'+button('Cadastrar mecânico','mechanicForm()'))
-  return
+function wageEditor(index){
+ const names=payNames(),name=names[index]
+ const available=names.filter(n=>!(db.payRules||[]).some(p=>osNorm(p.name)===osNorm(n)))
+ const options=available.map(n=>[String(names.indexOf(n)),n])
+ const rule=name?wageGroup(name).rule:null
+ modal(name?'Configurar '+esc(name):'Acrescentar mecânico',`<form class="pay-editor" id="wageForm">
+ ${name?'':selectField('Mecânico','person',[...options,['new','Cadastrar novo mecânico']],options.length?'':'new')+'<div id="newPerson">'+field('Nome do mecânico','newName','','text','maxlength="80"')+'</div>'}
+ ${name?`${selectField('Cálculo','mode',[['percent','Porcentagem da mão de obra'],['fixed','Valor fixo por acerto'] ],rule?.mode||'percent')}
+ <div id="wageRate">${field('Porcentagem (%)','rate',rule?.rate??'','number','min="0.01" max="100" step="0.01"')}</div>
+ <div id="wageValue">${field('Valor fixo (R$)','amount',rule?.value??'','number','min="0.01" step="0.01"')}</div>
+ <small>O valor fixo é aplicado uma vez ao conjunto de carros a pagar. Salvar não registra um pagamento.</small>`:""}
+ <div role="alert" id="wageError"></div>${formActions(name?'Salvar configuração':'Acrescentar mecânico')}</form>`)
+ const form=$('#wageForm'),f=form.elements
+ function sync(){
+  if(!name){$('#newPerson').hidden=f.newName.disabled=f.person.value!=='new';f.newName.required=!f.newName.disabled;return}
+  const percent=f.mode.value==='percent'
+  $('#wageRate').hidden=f.rate.disabled=!percent;f.rate.required=percent
+  $('#wageValue').hidden=f.amount.disabled=percent;f.amount.required=!percent
+
  }
- const end=today()
- modal('Novo pagamento',`<form id="payEditor" class="pay-editor">
- ${selectField('Mecânico','person',names.map((n,i)=>[String(i),n]),names.length===1?'0':'')}
- <div class="dates">${field('De','from',end.slice(0,8)+'01','date','required')+field('Até','to',end,'date','required')}</div>
- ${selectField('Forma de cálculo','mode',[['percent','Porcentagem da mão de obra'],['fixed','Valor fixo em R$'],['single','Valor avulso em R$']],'percent')}
- <div id="rateBox">${field('Porcentagem (%)','rate','','number','required min="0.01" max="100" step="0.01"')}</div>
- <div id="amountBox">${field('Valor (R$)','amount','','number','required min="0.01" step="0.01"')}</div>
- <div class="pay-result" aria-live="polite" id="payPreview"></div>
- <small>O registro será descontado do saldo líquido na aba Pagamentos. Não há cobrança automática.</small>
- <div id="payError" role="alert" style="color:#991b1b"></div>${formActions('Registrar pagamento')}</form>`)
- const form=$('#payEditor'),f=form.elements
- function preview(){
-  const name=names[f.person.value],mode=f.mode.value,from=f.from.value,to=f.to.value,percent=mode==='percent'
-  f.to.min=from
-  $('#rateBox').hidden=f.rate.disabled=!percent
-  $('#amountBox').hidden=f.amount.disabled=percent
-  const detail=percent?mechanicLabor(name,from,to):{base:0,orders:[]}
-  const rate=percent?num(f.rate.value):0
-  const value=money(percent?detail.base*rate/100:num(f.amount.value))
-  const pay={name,mode,from,to,rate,value,...detail}
-  $('#payError').textContent=''
-  $('#payPreview').innerHTML=(name?'Pagamento de '+esc(name):'Selecione um mecânico')+'<b>'+brl(value)+'</b>'+payDetail(pay)+(percent?'<small>Por data de abertura, sem ordens canceladas ou removidas.</small>':'')
-  return pay
- }
- form.oninput=preview;preview()
+ form.onchange=sync;sync()
  form.onsubmit=async e=>{
   e.preventDefault()
   if(form.inert||conflict)return
-  const p=preview()
-  if(!p.name||!Number.isFinite(p.value)||p.value<=0||p.from>p.to){$('#payError').textContent='Confira o valor e o período. O pagamento precisa ser maior que zero.';return}
-  const prior=(db.mechanicPayments||[]).some(q=>osNorm(q.name)===osNorm(p.name)&&q.from<=p.to&&q.to>=p.from)
-  if(prior&&!confirm('Já há um pagamento para este mecânico em parte desse período. Registrar outro pagamento de '+brl(p.value)+'?'))return
-  form.inert=true
-  ;(db.mechanicPayments??=[]).unshift({...p,id:uid(),date:today()})
-  save();await queue
-  if(!conflict){closeModal();render();toast('Pagamento registrado.')}
+  const newName=!name&&f.person.value==='new'
+  const person=name||(newName?f.newName.value.trim():names[f.person.value])
+  if(!person||(newName&&names.some(n=>osNorm(n)===osNorm(person)))){$('#wageError').textContent='Selecione um mecânico ou informe um novo nome.';return}
+  const rule=!name?{name:person,mode:"pending"}:{name:person,mode:f.mode.value,rate:num(f.rate.value),value:money(num(f.amount.value))}
+  if(newName)(db.mechanics??=[]).push(person)
+  db.payRules=[rule,...(db.payRules||[]).filter(r=>osNorm(r.name)!==osNorm(person))]
+  form.inert=true;save();await queue
+  if(!conflict){wageFilter.person='';closeModal();render()}
  }
 }
-async function removePay(index){
- const p=db.mechanicPayments?.[index]
- if(!p||conflict||!confirm('Remover o registro de '+brl(p.value)+' de '+p.name+'? O saldo líquido será recalculado.'))return
- db.mechanicPayments.splice(index,1)
+async function settleWage(index){
+ const name=payNames()[index]
+ if(!name||conflict)return
+ const g=wageGroup(name,wageFilter)
+ if(!g.value||!confirm('Confirmar que você já pagou '+brl(g.value)+' a '+name+' por '+g.count+' carro(s)? Isso encerra o acerto e não transfere dinheiro.'))return
+ ;(db.wageSettlements??=[]).push({name,date:today(),orders:g.orders,value:g.value})
  save();await queue
- if(!conflict){render();toast('Registro removido.')}
+ if(!conflict){render();toast('Acerto concluído.')}
 }
