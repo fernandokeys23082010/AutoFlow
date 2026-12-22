@@ -2,13 +2,13 @@ const $=s=>document.querySelector(s), brl=n=>Number(n||0).toLocaleString('pt-BR'
 const seed=()=>({name:'GarageOS',products:[],customers:[],cars:[],orders:[],sales:[],transactions:[],next:1});
 let db=JSON.parse(localStorage.getItem('oficina-v1')||'null')||seed(),page='inicio',cart={},query='',filter='todos',cartCustomer='',cartPayment='Pix',toastTimer;
 function toast(s){$('#toast').textContent=s;$('#toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),3000)}
-const nav=[['inicio','⌂','Início'],['ordens','▤','Ordens de serviço'],['clientes','♙','Clientes'],['carros','◉','Veículos'],['mecanicos','♟','Mecânicos'],['produtos','◈','Estoque de peças'],['pecas','▦','Peças cadastradas'],['servicos','⚒','Serviços cadastrados'],['pagamentos','◫','Pagamentos'],['financeiro','$','Financeiro'],['pdv','▦','Venda de peças'],['vendas','▤','Vendas'],['relatorios','▥','Relatórios'],['catalogo','▧','Catálogo'],['configuracoes','⚙','Configurações']];
+const nav=[['inicio','⌂','Início'],['ordens','▤','Ordens de serviço'],['clientes','♙','Clientes'],['carros','◉','Veículos'],['mecanicos','♟','Mecânicos'],['produtos','◈','Estoque de peças'],['pecas','▦','Peças cadastradas'],['servicos','⚒','Serviços cadastrados'],['pagamentos','◫','Pagamentos'],['pagamento-mecanicos','$','Pagamento dos mecânicos'],['financeiro','$','Financeiro'],['pdv','▦','Venda de peças'],['vendas','▤','Vendas'],['relatorios','▥','Relatórios'],['catalogo','▧','Catálogo'],['configuracoes','⚙','Configurações']];
 const titleOf=p=>nav.find(x=>x[0]===p)?.[2]||'Visão geral';
 function openApp(p='inicio'){if(!nav.some(n=>n[0]===p))p='inicio';location.hash='app/'+p;showApp(p)}
 function showApp(p){page=p;query='';filter='todos';$('#landing').hidden=true;$('#app').hidden=false;render();window.scrollTo(0,0)}
 function home(){location.hash='inicio';$('#app').hidden=true;$('#landing').hidden=false;window.scrollTo(0,0)}
 window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#app/')){const p=location.hash.slice(5);if(nav.some(n=>n[0]===p)&&($('#app').hidden||p!==page))showApp(p)}else if(!$('#app').hidden){openApp()}});
-function render(){if(connected&&!sessionToken)return;const content=({inicio:workshopHome,pecas:registeredItems,servicos:registeredItems,pagamentos:payments,ordens:ordersPage,carros:carsPage,mecanicos:mechanicsPage,dashboard:dashboard,pdv:pdv,vendas:salesPage,produtos:products,financeiro:finance,clientes:customers,relatorios:reports,catalogo:catalog,configuracoes:settings}[page]||dashboard)();$('#app').innerHTML='<div class="app-shell"><aside class="sidebar" id="sidebar"><a class="brand" href="#app/inicio" onclick="openApp()"><span class="mark"><i></i><i></i><i></i></span><span>GarageOS<span class="brand-dot">.</span><small>OFICINA</small></span></a><div class="workspace"><div id="sidebarLogo" style="flex:none">'+workshopLogo(true)+'</div><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(db.name)+'</strong><small>Oficina mecânica</small></div></div><div class="nav-label">GESTÃO COMERCIAL</div>'+nav.map(n=>'<button class="side-link '+(page===n[0]?'active':'')+'" onclick="openApp(\''+n[0]+'\')"><span>'+n[1]+'</span>'+n[2]+'</button>').join('')+'</aside><div class="app-main"><header class="app-top"><div><button class="mobile-side-toggle" aria-label="Menu" onclick="document.querySelector(\'.sidebar\').classList.toggle(\'open\')">☰</button><span class="crumb">Gestão / '+titleOf(page)+'</span></div><div class="app-top-right">'+workshopLogo()+'</div></header><main class="app-content">'+content+'</main></div></div>'}
+function render(){if(connected&&!sessionToken)return;const content=({inicio:workshopHome,pecas:registeredItems,servicos:registeredItems,pagamentos:payments,'pagamento-mecanicos':mechanicPayments,ordens:ordersPage,carros:carsPage,mecanicos:mechanicsPage,dashboard:dashboard,pdv:pdv,vendas:salesPage,produtos:products,financeiro:finance,clientes:customers,relatorios:reports,catalogo:catalog,configuracoes:settings}[page]||dashboard)();$('#app').innerHTML='<div class="app-shell"><aside class="sidebar" id="sidebar"><a class="brand" href="#app/inicio" onclick="openApp()"><span class="mark"><i></i><i></i><i></i></span><span>GarageOS<span class="brand-dot">.</span><small>OFICINA</small></span></a><div class="workspace"><div id="sidebarLogo" style="flex:none">'+workshopLogo(true)+'</div><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(db.name)+'</strong><small>Oficina mecânica</small></div></div><div class="nav-label">GESTÃO COMERCIAL</div>'+nav.map(n=>'<button class="side-link '+(page===n[0]?'active':'')+'" onclick="openApp(\''+n[0]+'\')"><span>'+n[1]+'</span>'+n[2]+'</button>').join('')+'</aside><div class="app-main"><header class="app-top"><div><button class="mobile-side-toggle" aria-label="Menu" onclick="document.querySelector(\'.sidebar\').classList.toggle(\'open\')">☰</button><span class="crumb">Gestão / '+titleOf(page)+'</span></div><div class="app-top-right">'+workshopLogo()+'</div></header><main class="app-content">'+content+'</main></div></div>'}
 const head=(t,sub,btn='')=>'<div class="page-head"><div><h1>'+t+'</h1><p>'+sub+'</p></div>'+btn+'</div>', button=(t,action,cls='app-primary')=>'<button class="button '+cls+'" onclick="'+action+'">'+t+'</button>', metric=(t,v,n,ic)=>'<div class="metric"><div class="metric-top"><span>'+t+'</span><span class="metric-icon">'+ic+'</span></div><strong>'+v+'</strong><small>'+n+'</small></div>', panel=(title,sub,body,extra='')=>'<section class="panel"><div class="panel-head"><div><h3>'+title+'</h3>'+(sub?'<p>'+sub+'</p>':'')+'</div>'+extra+'</div>'+body+'</section>', table=(headers,rows,empty='Nenhum registro encontrado.')=>'<div class="table-wrap"><table><thead><tr>'+headers.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.join(''):'<tr><td class="empty" colspan="'+headers.length+'">'+empty+'</td></tr>')+'</tbody></table></div>', tr=(...cells)=>'<tr>'+cells.map(c=>'<td>'+c+'</td>').join('')+'</tr>', tag=(text,cls='')=>'<span class="tag '+cls+'">'+text+'</span>', rowAction=(text,action)=>'<button class="icon-btn" onclick="'+action+'">'+text+'</button>';
 function totalSales(){return db.sales.reduce((s,v)=>s+v.total,0)}
 function cash(){return totalSales()+db.transactions.reduce((s,t)=>s+(t.type==='entrada'?t.value:-t.value),0)}
@@ -239,4 +239,105 @@ function workshopHome(){
  ${tile('carros',db.cars.length,db.cars.length===1?'veículo cadastrado':'veículos cadastrados')}
  ${tile('produtos',db.products.length,db.products.length===1?'peça cadastrada':'peças cadastradas')}
  ${tile('ordens',open,open===1?'ordem em aberto':'ordens em aberto')}</div>`
+}
+
+const payStyle=`<style>
+.pay-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:16px;margin-bottom:16px}
+.pay-card{display:flex;flex-direction:column;gap:16px;min-width:0}
+.pay-card .pay-name,.pay-summary,.pay-stat{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.pay-card h3{font-size:19px;overflow-wrap:anywhere;margin:0}
+.pay-card small,.pay-editor small{color:#444;font-size:13px}
+.pay-stat{border-top:1px solid #bdbdbd;padding-top:14px;margin-top:auto}
+.pay-stat strong{font-size:24px;font-variant-numeric:tabular-nums}
+.pay-summary{background:#101010;color:white;padding:18px 22px;border-radius:12px;margin-top:18px}
+.pay-summary strong{font-size:22px}
+.pay-editor{display:grid;gap:14px}
+.pay-editor .pay-result{background:#d3d3d3;border-radius:10px;padding:15px}
+.pay-editor .pay-result b{display:block;font-size:22px}
+.pay-editor [hidden]{display:none!important}
+.pay-editor .dates{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.pay-editor .dates label{min-width:0}
+.pay-add{font-size:27px;padding:8px;min-width:48px}
+</style>`
+function mechanicLabor(name,from,to){
+ const key=osNorm(name)
+ if(!key||!from||!to||from>to)return {base:0,orders:[]}
+ const orders=[]
+ for(const o of db.orders){
+  if(o.cancelled||o.removedFromHistory||!o.date||o.date<from||o.date>to)continue
+  const vehicles=(o.cars||[o.car]).filter(v=>osNorm(v?.mechanic||v?.message||v?.tech||(!o.cars?o.tech:''))===key)
+  if(!vehicles.length)continue
+  const amount=o.cars?laborTotal({...o,items:o.items.filter(l=>vehicles.some(v=>v.id===l.vehicle))}):laborTotal(o)
+  if(amount>0)orders.push({id:o.id,no:o.no,amount})
+ }
+ return {orders,base:money(orders.reduce((s,r)=>s+r.amount,0))}
+}
+function generalPay(){
+ return money((db.mechanicPayments||[]).reduce((s,p)=>s+p.value,0))
+}
+function payDetail(p){
+ if(p.mode!=='percent')return esc(p.mode==='fixed'?'Valor fixo':'Valor avulso')
+ return p.rate+'% de '+brl(p.base)+' em mão de obra<details><summary style="cursor:pointer">'+p.orders.length+' OS no cálculo</summary>'+p.orders.map(r=>esc(osNo(r))+' · '+brl(r.amount)).join('<br>')+'</details>'
+}
+function mechanicPayments(){
+ const records=db.mechanicPayments||[]
+ const add='<button class="button app-primary pay-add" title="Novo pagamento" aria-label="Novo pagamento" onclick="openPayEditor()">+</button>'
+ const cards=records.map((p,i)=>`<article class="panel pay-card">
+ <div class="pay-name"><h3>Pagamento de ${esc(p.name)}</h3>${rowAction('Remover','removePay('+i+')')}</div>
+ <small>${dateBR(p.from)} a ${dateBR(p.to)} · Registrado em ${dateBR(p.date)}</small>
+ <div>${payDetail(p)}</div><div class="pay-stat"><span>Valor registrado</span><strong>${brl(p.value)}</strong></div></article>`).join('')
+ return payStyle+head('Pagamento dos mecânicos','Registre os valores pagos por período. O registro não faz transferência bancária.',add)+
+ '<div class="pay-grid">'+(cards||'<div class="panel" style="text-align:center;padding:36px"><h3>Nenhum pagamento registrado</h3><p>Use o botão + para selecionar um mecânico e calcular o valor.</p>'+button('+ Novo pagamento','openPayEditor()')+'</div>')+'</div>'+
+ '<footer class="pay-summary"><b>Pagamentos gerais</b><strong>'+brl(generalPay())+'</strong></footer>'
+}
+function openPayEditor(){
+ const names=mechanicNames()
+ if(!names.length){
+  modal('Novo pagamento','<p>Cadastre um mecânico para começar.</p>'+button('Cadastrar mecânico','mechanicForm()'))
+  return
+ }
+ const end=today()
+ modal('Novo pagamento',`<form id="payEditor" class="pay-editor">
+ ${selectField('Mecânico','person',names.map((n,i)=>[String(i),n]),names.length===1?'0':'')}
+ <div class="dates">${field('De','from',end.slice(0,8)+'01','date','required')+field('Até','to',end,'date','required')}</div>
+ ${selectField('Forma de cálculo','mode',[['percent','Porcentagem da mão de obra'],['fixed','Valor fixo em R$'],['single','Valor avulso em R$']],'percent')}
+ <div id="rateBox">${field('Porcentagem (%)','rate','','number','required min="0.01" max="100" step="0.01"')}</div>
+ <div id="amountBox">${field('Valor (R$)','amount','','number','required min="0.01" step="0.01"')}</div>
+ <div class="pay-result" aria-live="polite" id="payPreview"></div>
+ <small>O registro será descontado do saldo líquido na aba Pagamentos. Não há cobrança automática.</small>
+ <div id="payError" role="alert" style="color:#991b1b"></div>${formActions('Registrar pagamento')}</form>`)
+ const form=$('#payEditor'),f=form.elements
+ function preview(){
+  const name=names[f.person.value],mode=f.mode.value,from=f.from.value,to=f.to.value,percent=mode==='percent'
+  f.to.min=from
+  $('#rateBox').hidden=f.rate.disabled=!percent
+  $('#amountBox').hidden=f.amount.disabled=percent
+  const detail=percent?mechanicLabor(name,from,to):{base:0,orders:[]}
+  const rate=percent?num(f.rate.value):0
+  const value=money(percent?detail.base*rate/100:num(f.amount.value))
+  const pay={name,mode,from,to,rate,value,...detail}
+  $('#payError').textContent=''
+  $('#payPreview').innerHTML=(name?'Pagamento de '+esc(name):'Selecione um mecânico')+'<b>'+brl(value)+'</b>'+payDetail(pay)+(percent?'<small>Por data de abertura, sem ordens canceladas ou removidas.</small>':'')
+  return pay
+ }
+ form.oninput=preview;preview()
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  if(form.inert||conflict)return
+  const p=preview()
+  if(!p.name||!Number.isFinite(p.value)||p.value<=0||p.from>p.to){$('#payError').textContent='Confira o valor e o período. O pagamento precisa ser maior que zero.';return}
+  const prior=(db.mechanicPayments||[]).some(q=>osNorm(q.name)===osNorm(p.name)&&q.from<=p.to&&q.to>=p.from)
+  if(prior&&!confirm('Já há um pagamento para este mecânico em parte desse período. Registrar outro pagamento de '+brl(p.value)+'?'))return
+  form.inert=true
+  ;(db.mechanicPayments??=[]).unshift({...p,id:uid(),date:today()})
+  save();await queue
+  if(!conflict){closeModal();render();toast('Pagamento registrado.')}
+ }
+}
+async function removePay(index){
+ const p=db.mechanicPayments?.[index]
+ if(!p||conflict||!confirm('Remover o registro de '+brl(p.value)+' de '+p.name+'? O saldo líquido será recalculado.'))return
+ db.mechanicPayments.splice(index,1)
+ save();await queue
+ if(!conflict){render();toast('Registro removido.')}
 }
