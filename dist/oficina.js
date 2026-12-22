@@ -240,7 +240,7 @@ function completeOrder(id){
  if(!settle(o))return toast('Confira o estoque. Há peças indisponíveis ou a ordem já foi concluída.')
  save();render();viewOrder(id);toast('Ordem concluída. Estoque atualizado.')
 }
-function settings(){return head('Configurações','Dados exibidos na impressão da ordem.')+panel('Identificação da oficina','', '<form onsubmit="event.preventDefault();db.name=this.elements.empresa.value;db.contact=this.elements.contato.value;save();render()">'+field('Nome da oficina','empresa',db.name,'text','required')+field('CNPJ, endereço e telefone','contato',db.contact)+'<br><br><button class="button app-primary">Salvar</button></form><br>'+button('Baixar cópia dos dados','backup()','secondary')+(connected?button('Sair','signOut()','secondary'):'<p>Armazenamento local neste navegador.</p>'))}
+function settings(){return head('Configurações','Dados exibidos na impressão da ordem.')+panel('Identificação da oficina','', (typeof logoControls==='function'?logoControls():'')+'<form onsubmit="event.preventDefault();db.name=this.elements.empresa.value;db.contact=this.elements.contato.value;save();render()">'+field('Nome da oficina','empresa',db.name,'text','required')+field('CNPJ, endereço e telefone','contato',db.contact)+'<br><br><button class="button app-primary">Salvar</button></form><br>'+button('Baixar cópia dos dados','backup()','secondary')+(connected?button('Sair','signOut()','secondary'):'<p>Armazenamento local neste navegador.</p>'))}
 
 const money=n=>Math.round(n*100)/100
 function costLine(l){return money(l.qty*l.price-(l.discount||0))}
