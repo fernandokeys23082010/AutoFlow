@@ -621,8 +621,19 @@ function printOrder(){window.print()}
 const received=o=>Math.round(db.transactions.filter(t=>t.orderId===o.id).reduce((sum,t)=>sum+t.value,0)*100)/100
 const due=o=>o.cancelled?0:Math.round((o.total-received(o))*100)/100
 function payments(){
- const list=db.orders.filter(o=>!o.cancelled&&matches(osNo(o),o.client.name,...(o.cars||[o.car]).map(carLabel)))
- return head('Pagamentos','Registre os recebimentos de cada ordem de serviço.')+'<div class="metrics">'+metric('Recebido',brl(db.orders.reduce((s,o)=>s+received(o),0)),'Entradas no financeiro','$')+metric('A receber',brl(db.orders.reduce((s,o)=>s+due(o),0)),'Saldo das ordens','◷')+'</div>'+panel('Ordens de serviço','',searchBox('Buscar cliente, OS ou placa...')+table(['Ordem','Cliente','Placa','Total','Recebido','Saldo','Situação',''],list.map(o=>tr(osNo(o),esc(o.client.name),(o.cars||[o.car]).map(v=>esc(v.plate)).join('<br>'),brl(o.total),brl(received(o)),brl(due(o)),due(o)?tag(received(o)?'Parcial':'Pendente','warn'):tag('Quitado'),rowAction(due(o)?'Receber':'Histórico',"paymentForm('"+o.id+"')")))))
+ const removed=filter==='Removidas'
+ const list=db.orders.filter(o=>!o.cancelled&&!!o.removedFromPayments===removed&&matches(osNo(o),o.client.name,...(o.cars||[o.car]).map(carLabel)))
+ return head('Pagamentos','Registre os recebimentos de cada ordem de serviço.')+'<div class="metrics">'+metric('Recebido',brl(db.orders.reduce((s,o)=>s+received(o),0)),'Entradas no financeiro','$')+metric('A receber',brl(db.orders.reduce((s,o)=>s+due(o),0)),'Inclui ordens ocultas da lista','◷')+'</div>'+panel('Ordens de serviço','','<div class="toolbar">'+searchBox('Buscar cliente, OS ou placa...')+rowAction(removed?'Voltar para pagamentos':'Removidas',removed?"filter='todos';render()":"filter='Removidas';render()")+'</div>'+table(['Ordem','Cliente','Placa','Total','Recebido','Saldo','Situação',''],list.map(o=>tr(osNo(o),esc(o.client.name),(o.cars||[o.car]).map(v=>esc(v.plate)).join('<br>'),brl(o.total),brl(received(o)),brl(due(o)),due(o)?tag(received(o)?'Parcial':'Pendente','warn'):tag('Quitado'),'<div class="actions">'+(removed?'':rowAction(due(o)?'Receber':'Histórico',"paymentForm('"+o.id+"')"))+rowAction(removed?'Restaurar':'Remover',"togglePaymentList('"+o.id+"')")+'</div>'))))
+}
+async function togglePaymentList(id){
+ const order=find(db.orders,id)
+ if(!order||conflict)return
+ const removing=!order.removedFromPayments
+ if(removing&&!confirm('Remover '+osNo(order)+' de '+order.client.name+' da lista de pagamentos? A ordem, o saldo e os recebimentos serão mantidos. Você pode restaurá-la em Removidas.'))return
+ order.removedFromPayments=removing
+ save()
+ await queue
+ if(!conflict){render();toast(removing?'Ordem removida da lista de pagamentos.':'Ordem restaurada na lista de pagamentos.')}
 }
 function paymentForm(id){if(find(db.orders,id).cancelled)return toast('Ordem cancelada.')
 
