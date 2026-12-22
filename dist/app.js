@@ -8,7 +8,7 @@ function openApp(p='ordens'){if(!nav.some(n=>n[0]===p))p='ordens';location.hash=
 function showApp(p){page=p;query='';filter='todos';$('#landing').hidden=true;$('#app').hidden=false;render();window.scrollTo(0,0)}
 function home(){location.hash='inicio';$('#app').hidden=true;$('#landing').hidden=false;window.scrollTo(0,0)}
 window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#app/')){const p=location.hash.slice(5);if(nav.some(n=>n[0]===p)&&($('#app').hidden||p!==page))showApp(p)}else if(!$('#app').hidden){openApp()}});
-function render(){if(connected&&!sessionToken)return;const content=({pecas:registeredItems,servicos:registeredItems,pagamentos:payments,ordens:ordersPage,carros:carsPage,dashboard:dashboard,pdv:pdv,vendas:salesPage,produtos:products,financeiro:finance,clientes:customers,relatorios:reports,catalogo:catalog,configuracoes:settings}[page]||dashboard)();$('#app').innerHTML='<div class="app-shell"><aside class="sidebar" id="sidebar"><a class="brand" href="#app/ordens" onclick="openApp()"><span class="mark"><i></i><i></i><i></i></span><span>GarageOS<span class="brand-dot">.</span><small>OFICINA</small></span></a><div class="workspace"><span>'+esc(db.name.slice(0,1).toUpperCase())+'</span><div><strong>'+esc(db.name)+'</strong><small>Oficina mecânica</small></div></div><div class="nav-label">GESTÃO COMERCIAL</div>'+nav.map(n=>'<button class="side-link '+(page===n[0]?'active':'')+'" onclick="openApp(\''+n[0]+'\')"><span>'+n[1]+'</span>'+n[2]+'</button>').join('')+'<div class="sidebar-bottom"><button class="side-link" onclick="openApp()"><span>⌂</span> Ordens de serviço</button></div></aside><div class="app-main"><header class="app-top"><div><button class="mobile-side-toggle" aria-label="Menu" onclick="document.querySelector(\'.sidebar\').classList.toggle(\'open\')">☰</button><span class="crumb">Gestão / '+titleOf(page)+'</span></div><div class="app-top-right"><span class="chip">' + (sessionToken?"Supabase":"Dados locais") + '</span><span class="avatar">'+esc(db.name.slice(0,1).toUpperCase())+'</span></div></header><main class="app-content">'+content+'</main></div></div>'}
+function render(){if(connected&&!sessionToken)return;const content=({pecas:registeredItems,servicos:registeredItems,pagamentos:payments,ordens:ordersPage,carros:carsPage,dashboard:dashboard,pdv:pdv,vendas:salesPage,produtos:products,financeiro:finance,clientes:customers,relatorios:reports,catalogo:catalog,configuracoes:settings}[page]||dashboard)();$('#app').innerHTML='<div class="app-shell"><aside class="sidebar" id="sidebar"><a class="brand" href="#app/ordens" onclick="openApp()"><span class="mark"><i></i><i></i><i></i></span><span>GarageOS<span class="brand-dot">.</span><small>OFICINA</small></span></a><div class="workspace"><span>'+esc(db.name.slice(0,1).toUpperCase())+'</span><div><strong>'+esc(db.name)+'</strong><small>Oficina mecânica</small></div></div><div class="nav-label">GESTÃO COMERCIAL</div>'+nav.map(n=>'<button class="side-link '+(page===n[0]?'active':'')+'" onclick="openApp(\''+n[0]+'\')"><span>'+n[1]+'</span>'+n[2]+'</button>').join('')+'<div class="sidebar-bottom"><button class="side-link" onclick="openApp()"><span>⌂</span> Ordens de serviço</button></div></aside><div class="app-main"><header class="app-top"><div><button class="mobile-side-toggle" aria-label="Menu" onclick="document.querySelector(\'.sidebar\').classList.toggle(\'open\')">☰</button><span class="crumb">Gestão / '+titleOf(page)+'</span></div><div class="app-top-right">'+workshopLogo()+'</div></header><main class="app-content">'+content+'</main></div></div>'}
 const head=(t,sub,btn='')=>'<div class="page-head"><div><h1>'+t+'</h1><p>'+sub+'</p></div>'+btn+'</div>', button=(t,action,cls='app-primary')=>'<button class="button '+cls+'" onclick="'+action+'">'+t+'</button>', metric=(t,v,n,ic)=>'<div class="metric"><div class="metric-top"><span>'+t+'</span><span class="metric-icon">'+ic+'</span></div><strong>'+v+'</strong><small>'+n+'</small></div>', panel=(title,sub,body,extra='')=>'<section class="panel"><div class="panel-head"><div><h3>'+title+'</h3>'+(sub?'<p>'+sub+'</p>':'')+'</div>'+extra+'</div>'+body+'</section>', table=(headers,rows,empty='Nenhum registro encontrado.')=>'<div class="table-wrap"><table><thead><tr>'+headers.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.join(''):'<tr><td class="empty" colspan="'+headers.length+'">'+empty+'</td></tr>')+'</tbody></table></div>', tr=(...cells)=>'<tr>'+cells.map(c=>'<td>'+c+'</td>').join('')+'</tr>', tag=(text,cls='')=>'<span class="tag '+cls+'">'+text+'</span>', rowAction=(text,action)=>'<button class="icon-btn" onclick="'+action+'">'+text+'</button>';
 function totalSales(){return db.sales.reduce((s,v)=>s+v.total,0)}
 function cash(){return totalSales()+db.transactions.reduce((s,t)=>s+(t.type==='entrada'?t.value:-t.value),0)}
@@ -101,4 +101,43 @@ async function removeRegisteredItem(job,index){
  render()
  await queue
  if(!conflict)toast('Cadastro removido.')
+}
+
+function workshopLogo(){
+ return db.logo?'<img src="'+esc(db.logo)+'" alt="Logo da oficina" style="display:block;width:auto;max-width:min(28vw,150px);height:46px;object-fit:contain">':'<span class="avatar">'+esc(db.name.slice(0,1).toUpperCase())+'</span>'
+}
+function logoControls(){
+ return `<div class="actions" style="align-items:center;margin-bottom:20px" id="logoControls">
+ ${workshopLogo()}
+ <input id="logoFile" type="file" hidden accept="image/png,image/jpeg,image/webp" onchange="uploadWorkshopLogo(this)">
+ <button type="button" class="button secondary" onclick="document.getElementById('logoFile').click()">${db.logo?'Trocar':'Adicionar'} logo</button>
+ ${db.logo?'<button type="button" class="icon-btn" onclick="if(confirm(\'Remover a logo da oficina?\'))setWorkshopLogo(null)">Remover logo</button>':''}
+ <small>PNG, JPG ou WebP · até 10 MB</small></div>`
+}
+async function setWorkshopLogo(src){
+ const old=db.logo
+ if(src)db.logo=src
+ else delete db.logo
+ try{save();await queue}catch{db.logo=old;toast('Não foi possível salvar a logo.');return}
+ if(conflict)return
+ const header=$('.app-top-right'),controls=$('#logoControls')
+ if(header)header.innerHTML=workshopLogo()
+ if(controls)controls.outerHTML=logoControls()
+ toast(src?'Logo salva.':'Logo removida.')
+}
+async function uploadWorkshopLogo(input){
+ const file=input.files[0]
+ if(!file)return
+ input.value=''
+ if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>10485760)return toast('Escolha um PNG, JPG ou WebP de até 10 MB.')
+ let bitmap
+ try{
+  bitmap=await createImageBitmap(file)
+  const canvas=document.createElement('canvas'),ratio=Math.min(1,600/bitmap.width,300/bitmap.height)
+  canvas.width=Math.max(1,Math.round(bitmap.width*ratio))
+  canvas.height=Math.max(1,Math.round(bitmap.height*ratio))
+  canvas.getContext('2d').drawImage(bitmap,0,0,canvas.width,canvas.height)
+  await setWorkshopLogo(canvas.toDataURL('image/webp',.92))
+ }catch{toast('Não foi possível ler a imagem. Escolha outro arquivo.')}
+ finally{bitmap?.close()}
 }
