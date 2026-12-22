@@ -10,4 +10,9 @@
 </style></head>
 <body>
 <div id="landing" hidden></div><div id="app"></div><div id="modal" class="modal" hidden></div><div id="toast" class="toast" role="status"></div>
-<script src="config.js"></script><script src="app.js?v=go1"></script><script src="oficina.js?v=go2"></script></body></html>
+<script src="config.js"></script><script src="app.js?v=go1"></script><script>
+const oficinaScript=document.createElement('script')
+oficinaScript.src='oficina.js?build=descricao-livre-'+Date.now()
+oficinaScript.onerror=()=>document.getElementById('app').textContent='Não foi possível carregar a oficina. Atualize a página.'
+document.body.append(oficinaScript)
+</script></body></html>
