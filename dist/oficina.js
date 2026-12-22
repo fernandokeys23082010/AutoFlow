@@ -124,6 +124,11 @@ function newOrder(id,step=id?2:0){
  #studio{display:flex;flex-direction:column;flex:1 0 auto}
  #studio>*{flex-shrink:0}
  #studio>#stage{flex-grow:1}
+ #listed .item-total{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;background:#f5f5f5;border-radius:8px;margin:6px 0 20px;font-weight:600}
+ #listed .item-total strong{font-variant-numeric:tabular-nums;font-size:17px}
+ #listed .parts-total{background:#151515;color:white;padding:16px}
+ #listed .parts-total small{display:block;font-weight:400;color:#ddd;margin-top:4px}
+ #listed .parts-total strong{font-size:21px}
  </style><div id="studio"></div>`)
  const box=$('.dialog'),root=$('#studio')
  box.classList.add('studio')
@@ -198,7 +203,7 @@ function newOrder(id,step=id?2:0){
    <div id="info" class="fields">${area('message','Mecânico',v.message)+selectField('Status','status',[['open','Abertura'],['work','Em andamento'],['ready','Serviço finalizado']],v.status||'work')+field('KM atual','km',v.km,'number','min="0"')+area('internal','Anotações internas · privadas',v.internal)+area('notes','Observações na nota',v.notes)}</div>
    <div class="toolbar">${act('Fotos ('+(v.photos||[]).length+')','photos')+act('Desfazer alterações','undo')}</div>
    <form id="lineform"><h3>Produtos e serviços</h3><div class="fields">${field('Pesquisar cadastro','lookupItem','','search','autocomplete="off" placeholder="Buscar por nome"')}
-   ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque']],'service')+field('Fornecedor (opcional)','supplier','','text','placeholder="Autopeça de origem"')+field('Descrição (opcional)','itemDescription','','text','placeholder="Pode deixar em branco"')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')+field('Técnico do item (opcional)','tech','')}</div>
+   ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque']],'service')+field('Fornecedor (opcional)','supplier','','text','placeholder="Autopeça de origem"')+field('Descrição (opcional)','itemDescription','','text','placeholder="Pode deixar em branco"')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')}</div>
    <div class="toolbar"><b id="preview"></b><div class="actions">${act('+ Novo produto ou serviço','create')}${act('Limpar','clear')}<button class="button app-primary small">Adicionar item</button></div></div></form>
    <div id="listed"></div><div class="modal-actions">${act('Continuar para pagamentos','next','app-primary')}</div>`
    stage.querySelector('[name=current]').onchange=e=>{index=o.cars.findIndex(x=>x.id===e.target.value);draw()}
@@ -317,7 +322,18 @@ function newOrder(id,step=id?2:0){
     selected=null;line.reset();a.kind.value=kind;syncKind();preview();list();toast('Item salvo na OS.')
    }
    function list(){
-    $('#listed').innerHTML=rows(['part','external','service'],kind=>'<h3>'+(kind==='part'?'Peças do estoque':kind==='external'?'Peças externas · sem baixa no estoque':'Serviços')+'</h3><input class="search" type="search" placeholder="Filtrar itens">'+table(['Descrição','Técnico','Qtd.','Preço','Desconto','Total',''],o.items.map((l,i)=>l.vehicle===v.id&&l.kind===kind?tr(esc(itemTitle(l))+(l.supplier?'<br><small>Fornecedor: '+esc(l.supplier)+'</small>':''),esc(l.tech),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)),act('Remover','drop'+i)):'').filter(Boolean)))
+    const labels={part:'Peças do estoque',external:'Peças externas',service:'Serviços'}
+    const sums={part:0,external:0,service:0}
+    for(const l of o.items){
+     if(l.vehicle===v.id&&Object.hasOwn(sums,l.kind))sums[l.kind]=money(sums[l.kind]+costLine(l))
+    }
+    $('#listed').innerHTML=rows(Object.keys(labels),kind=>{
+     const heading=labels[kind]+(kind==='external'?' · sem baixa no estoque':'')
+     const lines=o.items.map((l,i)=>l.vehicle===v.id&&l.kind===kind?tr(esc(itemTitle(l))+(l.supplier?'<br><small>Fornecedor: '+esc(l.supplier)+'</small>':''),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)),act('Remover','drop'+i)):'').filter(Boolean)
+     const subtotal='<div class="item-total"><span>Subtotal · '+labels[kind]+'</span><strong>'+brl(sums[kind])+'</strong></div>'
+     const combined=kind==='external'?'<div class="item-total parts-total"><div>Total de peças<small>Estoque '+brl(sums.part)+' + Externas '+brl(sums.external)+'</small></div><strong>'+brl(money(sums.part+sums.external))+'</strong></div>':''
+     return '<h3>'+heading+'</h3><input class="search" type="search" placeholder="Filtrar itens">'+table(['Descrição','Qtd.','Preço','Desconto','Total',''],lines)+subtotal+combined
+    })
     $('#listed').querySelectorAll('input').forEach(input=>input.oninput=()=>input.nextElementSibling.querySelectorAll('tbody tr').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(input.value.toLowerCase())))
     o.items.forEach((l,i)=>bind('drop'+i,async()=>{if(box.inert)return;o.items.splice(i,1);if(!await commit())o.items.splice(i,0,l);list()}));update()
    }list()
