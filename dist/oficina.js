@@ -126,8 +126,14 @@ function newOrder(id,step=id?2:0){
  #studio>#stage{flex-grow:1}
  #listed .item-total{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;background:#f5f5f5;border-radius:8px;margin:6px 0 20px;font-weight:600}
  #listed .item-total strong{font-variant-numeric:tabular-nums;font-size:17px}
- #listed .parts-total{background:#151515;color:white;padding:16px}
- #listed .parts-total small{display:block;font-weight:400;color:#ddd;margin-top:4px}
+ #studio .osfoot{background:#000;color:#fff;border-top-color:#000}
+ #studio .osfoot .secondary{background:#000;color:#fff;border-color:#888}
+ #studio .osfoot .secondary:hover{color:#111}
+ #studio .osfoot .app-primary{background:#fff;color:#111;border-color:#fff}
+ #studio .osfoot .app-primary:hover{background:#ddd}
+ #listed .parts-total,#listed .service-total{background:#dedede;color:#111}
+ #listed .parts-total{padding:16px}
+ #listed .parts-total small{display:block;font-weight:400;color:#444;margin-top:4px}
  #listed .parts-total strong{font-size:21px}
  </style><div id="studio"></div>`)
  const box=$('.dialog'),root=$('#studio')
@@ -330,7 +336,7 @@ function newOrder(id,step=id?2:0){
     $('#listed').innerHTML=rows(Object.keys(labels),kind=>{
      const heading=labels[kind]+(kind==='external'?' · sem baixa no estoque':'')
      const lines=o.items.map((l,i)=>l.vehicle===v.id&&l.kind===kind?tr(esc(itemTitle(l))+(l.supplier?'<br><small>Fornecedor: '+esc(l.supplier)+'</small>':''),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)),act('Remover','drop'+i)):'').filter(Boolean)
-     const subtotal='<div class="item-total"><span>Subtotal · '+labels[kind]+'</span><strong>'+brl(sums[kind])+'</strong></div>'
+     const subtotal='<div class="item-total'+(kind==='service'?' service-total':'')+'"><span>Subtotal · '+labels[kind]+'</span><strong>'+brl(sums[kind])+'</strong></div>'
      const combined=kind==='external'?'<div class="item-total parts-total"><div>Total de peças<small>Estoque '+brl(sums.part)+' + Externas '+brl(sums.external)+'</small></div><strong>'+brl(money(sums.part+sums.external))+'</strong></div>':''
      return '<h3>'+heading+'</h3><input class="search" type="search" placeholder="Filtrar itens">'+table(['Descrição','Qtd.','Preço','Desconto','Total',''],lines)+subtotal+combined
     })
