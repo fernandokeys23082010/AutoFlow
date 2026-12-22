@@ -126,6 +126,7 @@ function newOrder(id,step=id?2:0){
   d.querySelector('form').onsubmit=e=>{e.preventDefault();const err=submit?.(val(e.target));if(typeof err==='string')d.querySelector('.err').textContent=err;else d.close()}
   d.showModal();return d
  }
+ const key=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()
  function draw(s=step){
   step=s;const c=o.client,v=o.cars[index]
   root.innerHTML=`<nav class="tabs4">${rows(labels,(l,i)=>'<button class="'+(i===s?'on':'')+'" '+((i===1&&!c||i>1&&!v)?'disabled':'')+'>'+l+'</button>')}</nav>
@@ -177,7 +178,7 @@ function newOrder(id,step=id?2:0){
   if(s===2){
    const catalog=[...db.products,...(db.jobs||[])]
    stage.innerHTML=`<div class="toolbar">${selectField('Veículo em atendimento','current',o.cars.map(x=>[x.id,carLabel(x)]),v.id)+act('+ Outro veículo','another')}</div>
-   <div id="info" class="fields">${area('message','Mensagem interna · não sai na nota',v.message)+selectField('Status','status',[['open','Abertura'],['work','Em andamento'],['ready','Serviço finalizado']],v.status||'work')+field('KM atual','km',v.km,'number','min="0"')+area('internal','Anotações internas · privadas',v.internal)+area('diagnosis','Diagnóstico e solução',v.diagnosis)+area('notes','Observações na nota',v.notes)}</div>
+   <div id="info" class="fields">${area('message','Mecânico',v.message)+selectField('Status','status',[['open','Abertura'],['work','Em andamento'],['ready','Serviço finalizado']],v.status||'work')+field('KM atual','km',v.km,'number','min="0"')+area('internal','Anotações internas · privadas',v.internal)+area('diagnosis','Diagnóstico e solução',v.diagnosis)+area('notes','Observações na nota',v.notes)}</div>
    <div class="toolbar">${act('Fotos ('+(v.photos||[]).length+')','photos')+act('Desfazer alterações','undo')}</div>
    <form id="lineform"><h3>Produtos e serviços</h3><div class="fields">${field('Pesquisar cadastro','lookupItem','','search','list="catOS" placeholder="Nome ou código"')}<datalist id="catOS">${rows(catalog,x=>'<option value="'+esc(x.name+' · '+(x.sku||x.id))+'">')}</datalist>
    ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque']],'service')+field('Fornecedor (opcional)','supplier','','text','placeholder="Autopeça de origem"')+field('Descrição (opcional)','itemDescription','','text','placeholder="Pode deixar em branco"')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')+field('Técnico do item (opcional)','tech','')}</div>
@@ -194,10 +195,17 @@ function newOrder(id,step=id?2:0){
    const line=$('#lineform'),a=line.elements
    a.itemDescription.required=false
    a.itemDescription.setCustomValidity('')
-   const lookup=()=>catalog.find(x=>x.name+' · '+(x.sku||x.id)===a.lookupItem.value)
+   function lookup(){
+    const q=key(input.value)
+    if(!q||ext())return
+    const exact=catalog.find(x=>key(x.name+' · '+(x.sku||x.id))===q||key(x.sku)===q)
+    if(exact)return exact
+    const matches=catalog.filter(x=>key(x.name)===q&&!!x.sku===(a.kind.value==='part'))
+    if(matches.length===1)return matches[0]
+   }
    function preview(){$('#preview').textContent='Total do item · '+brl(num(a.qty.value)*num(a.price.value)-num(a.discount.value))}
    const input=a.lookupItem,ext=()=>a.kind.value==='external'
-   const key=x=>String(x||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase()
+
    const previous=[...(db.externalParts||[]),...o.items,...db.orders.flatMap(order=>order.items||[])].filter(x=>x.kind==='external')
    const pool=[...new Map(previous.map(x=>[key(x.name),x]).reverse()).values(),...db.products]
    const options=document.createElement('div')
@@ -241,9 +249,8 @@ function newOrder(id,step=id?2:0){
     pop('Cadastrar peça externa',field('Nome','name',input.value,'text','required')+field('Preço','price',a.price.value,'number','min="0" step=".01" required'),f=>{
      if(!f.name)return 'Informe o nome.'
      const x={kind:'external',name:f.name,price:num(f.price)}
-     db.externalParts=[x,...(db.externalParts||[]).filter(y=>key(y.name)!==key(x.name))]
-     save();pool.unshift(x);chooseExternal(x)
-    })
+     chooseExternal(x);queueMicrotask(()=>line.requestSubmit())
+    },'Cadastrar e adicionar à OS')
    }
    bind('create',()=>ext()?newExternal():pop('Cadastrar peça ou serviço',selectField('Tipo','kind',[['part','Peça'],['service','Serviço']],'part')+field('Nome','name','','text','required placeholder="Ex.: jogo de velas"')+field('Estoque inicial','stock',0,'number','min="0"')+field('Preço','price',0,'number','min="0" step=".01" required'),f=>{
     if(!f.name)return 'Informe o nome.'
@@ -253,16 +260,26 @@ function newOrder(id,step=id?2:0){
     }
     let x={id:uid(),name:f.name,price:num(f.price)}
     if(f.kind==='part')db.products.push(Object.assign(x,{stock:num(f.stock),sku:f.sku,min:1,cost:0,category:'Peças'}));else(db.jobs??=[]).push(x)
-    save();catalog.push(x);a.kind.value=f.kind;syncKind();a.lookupItem.value=x.name+' · '+(x.sku||x.id);a.lookupItem.oninput();preview()}))
-   line.onsubmit=e=>{e.preventDefault();const f=val(line),x=lookup()
+    catalog.push(x);pool.push(x);save();a.kind.value=f.kind;syncKind();a.lookupItem.value=x.name+' · '+(x.sku||x.id);a.lookupItem.oninput();preview();queueMicrotask(()=>line.requestSubmit())},'Cadastrar e adicionar à OS'))
+   line.onsubmit=async e=>{e.preventDefault();if(box.inert)return;const f=val(line),x=lookup()
     if(f.kind==='part'&&!x?.sku)return toast('Selecione uma peça cadastrada pelo nome ou código.')
     const l={...f,name:ext()?([x?.name||f.lookupItem,f.itemDescription].filter(Boolean).join(' — ')||'Peça externa'):(f.itemDescription||x?.name||'Serviço'),id:ext()?uid():x?.id||uid(),qty:num(f.qty),price:num(f.price),discount:num(f.discount),vehicle:v.id}
     if(costLine(l)<0)return toast('O desconto não pode ultrapassar o valor do item.')
-    o.items.push(l);if(ext()&&!pool.some(p=>key(p.name)===key(l.name)))pool.unshift(l);dirty=true;line.reset();syncKind();preview();list()}
+    const external=ext()?{kind:'external',name:f.lookupItem||l.name,price:l.price}:null
+    o.items.push(l)
+    if(!await commit(null,external)){o.items.pop();update();return}
+    if(external){
+     const i=pool.findIndex(p=>p.kind==='external'&&key(p.name)===key(external.name))
+     if(i>=0)pool.splice(i,1)
+     pool.unshift(external)
+    }
+    const kind=a.kind.value
+    line.reset();a.kind.value=kind;syncKind();preview();list();toast('Item salvo na OS.')
+   }
    function list(){
     $('#listed').innerHTML=rows(['part','external','service'],kind=>'<h3>'+(kind==='part'?'Peças do estoque':kind==='external'?'Peças externas · sem baixa no estoque':'Serviços')+'</h3><input class="search" type="search" placeholder="Filtrar itens">'+table(['Descrição','Técnico','Qtd.','Preço','Desconto','Total',''],o.items.map((l,i)=>l.vehicle===v.id&&l.kind===kind?tr(esc(l.name)+(l.supplier?'<br><small>Fornecedor: '+esc(l.supplier)+'</small>':''),esc(l.tech),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)),act('Remover','drop'+i)):'').filter(Boolean)))
     $('#listed').querySelectorAll('input').forEach(input=>input.oninput=()=>input.nextElementSibling.querySelectorAll('tbody tr').forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(input.value.toLowerCase())))
-    o.items.forEach((l,i)=>bind('drop'+i,()=>{o.items.splice(i,1);dirty=true;list()}));update()
+    o.items.forEach((l,i)=>bind('drop'+i,async()=>{if(box.inert)return;o.items.splice(i,1);if(!await commit())o.items.splice(i,0,l);list()}));update()
    }list()
   }
   if(s===3){
@@ -281,7 +298,7 @@ function newOrder(id,step=id?2:0){
   }
   function update(){Object.assign(o,totals(o));$('#grand').textContent=brl(o.total);if($('#balance'))$('#balance').textContent=brl(due(o))}
   update()
-  async function commit(mode){
+  async function commit(mode,external){
    if(box.inert)return false
    update()
    if(!o.client||!o.date){draw(0);toast('Selecione o cliente e informe a abertura.');return false}
@@ -289,6 +306,9 @@ function newOrder(id,step=id?2:0){
    if(o.extra<0||due(o)<0){toast('Confira o adicional, o desconto e o saldo.');return false}
 
    if(mode&&!finish(o,mode==='deliver')){toast('Estoque insuficiente para finalizar.');return false}
+   if(external){
+    db.externalParts=[external,...(db.externalParts||[]).filter(y=>key(y.name)!==key(external.name))]
+   }
    o.car=o.cars[0];o.km=o.car.km;o.tech=o.car.tech;o.internal=o.cars.flatMap(x=>[x.message,x.internal]).filter(Boolean).join('\n')
    o.cars.forEach(x=>{let car=find(db.cars,x.id);if(car&&x.km)car.km=x.km})
    if(find(db.orders,o.id))db.orders=db.orders.map(x=>x.id===o.id?structuredClone(o):x)
