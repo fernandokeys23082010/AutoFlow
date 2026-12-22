@@ -70,13 +70,13 @@ function osMatches(o){
 function osTools(){
  const count=Object.values(osCriteria).filter(Boolean).length
  return `<style>
- #osPopup{position:fixed;inset:auto;margin:0;padding:16px;width:min(320px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;border:1px solid #ccc;background:white;color:#111;border-radius:12px;box-shadow:0 8px 30px #0002}
+ #osPopup{position:fixed;inset:auto;margin:0;padding:16px;width:min(320px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;border:1px solid #333333;background:#000;color:#ffffff;border-radius:12px;box-shadow:0 8px 30px #0002}
  #osPopup label{display:block;margin-top:10px}
  #osPopup .os-row{display:flex;justify-content:space-between;align-items:center;gap:6px}
  #osPopup .os-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:3px;text-align:center;margin:10px 0;font-size:12px}
- #osPopup .os-grid button{background:white;color:#111;border:1px solid transparent;border-radius:7px;height:29px;cursor:pointer}
- #osPopup .os-grid button:hover,#osPopup button[aria-current=date]{border-color:#111}
- #osPopup .os-grid button[aria-pressed=true],.os-tools button.selected{background:#111;color:white}
+ #osPopup .os-grid button{background:#000;color:#ffffff;border:1px solid transparent;border-radius:7px;height:29px;cursor:pointer}
+ #osPopup .os-grid button:hover,#osPopup button[aria-current=date]{border-color:#ffffff}
+ #osPopup .os-grid button[aria-pressed=true],.os-tools button.selected{background:#ffffff;color:#000}
  #osPopup .os-end{margin-top:14px}
  </style><div class="actions os-tools">
  <button class="icon-btn ${count?'selected':''}" onclick="openOSFilter(this,false)">Filtros${count?' ('+count+')':''}</button>
@@ -142,7 +142,7 @@ function orderTable(list,historyActions=false){
  const grid=table(['Ordem','Cliente','Veículo','Total','Mão de obra','Situação',''],list.map((o,index)=>tr('<b>'+osNo(o)+'</b><br>'+dateBR(o.date),esc(o.client.name),(o.cars||[o.car]).map(v=>esc(carLabel(v))).join('<br>'),brl(o.total),brl(amounts[index]),tag(o.cancelled?'Cancelada':o.delivered?'Entregue':o.done?'Finalizado':'Em andamento',o.done?'':'warn'),'<div class="actions">'+rowAction('Ver OS',"viewOrder('"+o.id+"')")+(historyActions?rowAction(o.removedFromHistory?'Restaurar':'Remover',"toggleHistory('"+o.id+"')"):'')+'</div>')),'Nenhuma ordem encontrada. Use “Nova ordem” para iniciar um atendimento.')
  if(!historyActions)return grid
  const sum=money(amounts.reduce((total,value)=>total+value,0))
- return grid+'<footer style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:12px;padding:16px 20px;background:#111;color:white;border-radius:9px"><b>Total de mão de obra</b><strong style="font-size:21px;font-variant-numeric:tabular-nums">'+brl(sum)+'</strong></footer>'
+ return grid+'<footer style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:12px;padding:16px 20px;background:#ffffff;color:#000;border-radius:9px"><b>Total de mão de obra</b><strong style="font-size:21px;font-variant-numeric:tabular-nums">'+brl(sum)+'</strong></footer>'
 }
 async function toggleHistory(id){
  const o=find(db.orders,id)
@@ -205,16 +205,16 @@ function newOrder(id,step=id?2:0){
  #supplierBox{min-width:0}
  #supplierBox button{margin-top:6px}
  #studio>#stage{flex-grow:1}
- #listed .item-total{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;background:#f5f5f5;border-radius:8px;margin:6px 0 20px;font-weight:600}
+ #listed .item-total{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;background:#0a0a0a;border-radius:8px;margin:6px 0 20px;font-weight:600}
  #listed .item-total strong{font-variant-numeric:tabular-nums;font-size:17px}
- #studio .osfoot{background:#000;color:#fff;border-top-color:#000}
- #studio .osfoot .secondary{background:#000;color:#fff;border-color:#888}
- #studio .osfoot .secondary:hover{color:#111}
- #studio .osfoot .app-primary{background:#fff;color:#111;border-color:#fff}
- #studio .osfoot .app-primary:hover{background:#ddd}
- #listed .parts-total,#listed .service-total{background:#dedede;color:#111}
+ #studio .osfoot{background:#ffffff;color:#000000;border-top-color:#ffffff}
+ #studio .osfoot .secondary{background:#ffffff;color:#000000;border-color:#777777}
+ #studio .osfoot .secondary:hover{color:#ffffff}
+ #studio .osfoot .app-primary{background:#000000;color:#ffffff;border-color:#000000}
+ #studio .osfoot .app-primary:hover{background:#222222}
+ #listed .parts-total,#listed .service-total{background:#212121;color:#ffffff}
  #listed .parts-total{padding:16px}
- #listed .parts-total small{display:block;font-weight:400;color:#444;margin-top:4px}
+ #listed .parts-total small{display:block;font-weight:400;color:#bbbbbb;margin-top:4px}
  #listed .parts-total strong{font-size:21px}
  </style><div id="studio"></div>`)
  const box=$('.dialog'),root=$('#studio')
@@ -254,7 +254,7 @@ function newOrder(id,step=id?2:0){
   const stage=$('#stage')
   if(s===0){
    stage.innerHTML=`<h3>Identificação do cliente</h3><div class="fields">${field('Número da OS','number',o.no,'text','readonly')+field('Data e hora de abertura','opened',o.opened||o.date+'T08:00','datetime-local','required')}<div style="min-width:0"><label class="form-label" for="lookup">Pesquisar cliente</label><input type="search" class="input" id="lookup" autocomplete="off" placeholder="Nome, documento ou telefone" aria-controls="matchesOS"><div id="matchesOS"></div></div></div>
-   <style>.fields:has(#lookup){align-items:start;margin-bottom:14px}#matchesOS .optionsOS{margin:4px 0 0;max-height:176px;gap:0;border:1px solid var(--line);border-radius:8px;background:white;font-size:14px}#matchesOS button{border:0;border-radius:0;min-height:34px;padding:6px 10px;font-size:14px;line-height:1.35;align-items:center;overflow-wrap:anywhere}#matchesOS button+button{border-top:1px solid var(--line)}#matchesOS button:hover,#matchesOS button:focus-visible{background:#eaf5ec}#matchesOS button b{font-weight:600}@media(pointer:coarse){#matchesOS button{min-height:42px}}</style>${act('+ Novo cliente','newclient')}${c?'<div class="notice">'+[c.name,c.doc,c.email,c.phone,c.whatsapp].filter(Boolean).map(esc).join(' · ')+'</div>':''}
+   <style>.fields:has(#lookup){align-items:start;margin-bottom:14px}#matchesOS .optionsOS{margin:4px 0 0;max-height:176px;gap:0;border:1px solid var(--line);border-radius:8px;background:#000;font-size:14px}#matchesOS button{border:0;border-radius:0;min-height:34px;padding:6px 10px;font-size:14px;line-height:1.35;align-items:center;overflow-wrap:anywhere}#matchesOS button+button{border-top:1px solid var(--line)}#matchesOS button:hover,#matchesOS button:focus-visible{background:#222}#matchesOS button b{font-weight:600}@media(pointer:coarse){#matchesOS button{min-height:42px}}</style>${act('+ Novo cliente','newclient')}${c?'<div class="notice">'+[c.name,c.doc,c.email,c.phone,c.whatsapp].filter(Boolean).map(esc).join(' · ')+'</div>':''}
    <div class="toolbar">${selectField('Local do serviço','local',[['Interno','Interno'],['Externo','Externo']],o.local||'Interno')}${c?act('Continuar para veículos','next','app-primary'):''}</div>`
    stage.querySelector('[name=opened]').oninput=e=>{o.opened=e.target.value;o.date=o.opened.slice(0,10);dirty=true}
    stage.querySelector('[name=local]').onchange=e=>{o.local=e.target.value;dirty=true}
