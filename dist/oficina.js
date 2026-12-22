@@ -135,8 +135,8 @@ function newOrder(id,step=id?2:0){
   root.querySelectorAll('.tabs4 button').forEach((b,i)=>b.onclick=()=>draw(i))
   const stage=$('#stage')
   if(s===0){
-   stage.innerHTML=`<h3>Identificação do cliente</h3><div class="fields">${field('Número da OS','number',o.no,'text','readonly')+field('Data e hora de abertura','opened',o.opened||o.date+'T08:00','datetime-local','required')}<label><span class="form-label">Pesquisar cliente</span><input type="search" class="input" id="lookup" autocomplete="off" placeholder="Nome, documento ou telefone"></label></div>
-   <div id="matchesOS"></div>${act('+ Novo cliente','newclient')}${c?'<div class="notice">'+[c.name,c.doc,c.email,c.phone,c.whatsapp].filter(Boolean).map(esc).join(' · ')+'</div>':''}
+   stage.innerHTML=`<h3>Identificação do cliente</h3><div class="fields">${field('Número da OS','number',o.no,'text','readonly')+field('Data e hora de abertura','opened',o.opened||o.date+'T08:00','datetime-local','required')}<div style="min-width:0"><label class="form-label" for="lookup">Pesquisar cliente</label><input type="search" class="input" id="lookup" autocomplete="off" placeholder="Nome, documento ou telefone" aria-controls="matchesOS"><div id="matchesOS"></div></div></div>
+   <style>.fields:has(#lookup){align-items:start;margin-bottom:14px}#matchesOS .optionsOS{margin:4px 0 0;max-height:176px;gap:0;border:1px solid var(--line);border-radius:8px;background:white;font-size:14px}#matchesOS button{border:0;border-radius:0;min-height:34px;padding:6px 10px;font-size:14px;line-height:1.35;align-items:center;overflow-wrap:anywhere}#matchesOS button+button{border-top:1px solid var(--line)}#matchesOS button:hover,#matchesOS button:focus-visible{background:#eaf5ec}#matchesOS button b{font-weight:600}@media(pointer:coarse){#matchesOS button{min-height:42px}}</style>${act('+ Novo cliente','newclient')}${c?'<div class="notice">'+[c.name,c.doc,c.email,c.phone,c.whatsapp].filter(Boolean).map(esc).join(' · ')+'</div>':''}
    <div class="toolbar">${selectField('Local do serviço','local',[['Interno','Interno'],['Externo','Externo']],o.local||'Interno')}${c?act('Continuar para veículos','next','app-primary'):''}</div>`
    stage.querySelector('[name=opened]').oninput=e=>{o.opened=e.target.value;o.date=o.opened.slice(0,10);dirty=true}
    stage.querySelector('[name=local]').onchange=e=>{o.local=e.target.value;dirty=true}
@@ -335,3 +335,4 @@ function paymentForm(id){if(find(db.orders,id).cancelled)return toast('Ordem can
  }
 }
 start()
+
