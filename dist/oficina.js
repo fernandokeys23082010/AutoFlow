@@ -218,7 +218,7 @@ function newOrder(id,step=id?2:0){
    <div id="info" class="fields">${area('message','Mecânico',v.message)+selectField('Status','status',[['open','Abertura'],['work','Em andamento'],['ready','Serviço finalizado']],v.status||'work')+field('KM atual','km',v.km,'number','min="0"')+area('internal','Anotações internas · privadas',v.internal)+area('notes','Observações na nota',v.notes)}</div>
    <div class="toolbar">${act('Fotos ('+(v.photos||[]).length+')','photos')+act('Desfazer alterações','undo')}</div>
    <form id="lineform"><h3>Produtos e serviços</h3><div class="fields">${field('Pesquisar cadastro','lookupItem','','search','autocomplete="off" placeholder="Buscar por nome"')}
-   ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque']],'service')+'<div id="supplierBox">'+field('Fornecedor (opcional)','supplier','','text','list="supplierNames" autocomplete="off" placeholder="Buscar ou digitar fornecedor"')+'<datalist id="supplierNames"></datalist>'+act('Salvar fornecedor','saveSupplier')+'</div>'+field('Descrição (opcional)','itemDescription','','text','placeholder="Pode deixar em branco"')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')}</div>
+   ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque']],'service')+'<div id="supplierBox">'+field('Auto Peça (opcional)','supplier','','text','list="supplierNames" autocomplete="off" placeholder="Buscar ou digitar Auto Peça"')+'<datalist id="supplierNames"></datalist>'+act('Salvar Auto Peça','saveSupplier')+'</div>'+field('Descrição (opcional)','itemDescription','','text','placeholder="Pode deixar em branco"')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')}</div>
    <div class="toolbar"><b id="preview"></b><div class="actions">${act('+ Novo produto ou serviço','create')}${act('Limpar','clear')}<button class="button app-primary small">Adicionar item</button></div></div></form>
    <div id="listed"></div><div class="modal-actions">${act('Continuar para pagamentos','next','app-primary')}</div>`
    stage.querySelector('[name=current]').onchange=e=>{index=o.cars.findIndex(x=>x.id===e.target.value);draw()}
@@ -280,7 +280,7 @@ function newOrder(id,step=id?2:0){
    }
    refreshSuppliers()
    bind('saveSupplier',()=>{
-    if(!key(a.supplier.value))return toast('Digite o nome do fornecedor.')
+    if(!key(a.supplier.value))return toast('Digite o nome da Auto Peça.')
     rememberSupplier(a.supplier.value);refreshSuppliers();saveCatalog()
    })
    function syncKind(){
@@ -354,7 +354,7 @@ function newOrder(id,step=id?2:0){
     }
     $('#listed').innerHTML=rows(Object.keys(labels),kind=>{
      const heading=labels[kind]+(kind==='external'?' · sem baixa no estoque':'')
-     const lines=o.items.map((l,i)=>l.vehicle===v.id&&l.kind===kind?tr(esc(itemTitle(l))+(l.supplier?'<br><small>Fornecedor: '+esc(l.supplier)+'</small>':''),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)),act('Remover','drop'+i)):'').filter(Boolean)
+     const lines=o.items.map((l,i)=>l.vehicle===v.id&&l.kind===kind?tr(esc(itemTitle(l))+(l.supplier?'<br><small>Auto Peça: '+esc(l.supplier)+'</small>':''),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)),act('Remover','drop'+i)):'').filter(Boolean)
      const subtotal='<div class="item-total'+(kind==='service'?' service-total':'')+'"><span>Subtotal · '+labels[kind]+'</span><strong>'+brl(sums[kind])+'</strong></div>'
      const combined=kind==='external'?'<div class="item-total parts-total"><div>Total de peças<small>Estoque '+brl(sums.part)+' + Externas '+brl(sums.external)+'</small></div><strong>'+brl(money(sums.part+sums.external))+'</strong></div>':''
      return '<h3>'+heading+'</h3><input class="search" type="search" placeholder="Filtrar itens">'+table(['Descrição','Qtd.','Preço','Desconto','Total',''],lines)+subtotal+combined
