@@ -93,7 +93,8 @@ async function login(e){e.preventDefault();const form=e.target
  finally{delete form.dataset.busy}}
 function importLocal(){if(revision)return;db=JSON.parse(localStorage.getItem('oficina-v1'));closeModal();save();render()}
 async function loadWorkshop(){
- let [row]=await api('/rest/v1/oficina_dados?select=dados,revisao')
+ let [row]=await api('/rest/v1/oficina_dados?select=dados,revisao,impressao')
+ printProfile=row?.impressao||{}
  db=row?.dados||seed();revision=row?.revisao||0;openApp(location.hash.slice(5)||'inicio')
  if(!row&&localStorage.getItem('oficina-v1'))modal('Dados locais encontrados','<p>Deseja copiar os registros deste navegador para a conta que acabou de acessar? A cópia local será mantida.</p>'+button('Importar registros','importLocal()')+button('Agora não','closeModal()','secondary'))
 }
@@ -122,7 +123,7 @@ const find=(list,id)=>list.find(x=>x.id===id),owner=id=>find(db.customers,id)?.n
 function customers(){return head('Clientes','Cadastre o responsável pelo veículo.',button('+ Novo cliente','customerForm()'))+panel('Clientes cadastrados','',searchBox('Buscar cliente...')+table(['Nome','Telefone','E-mail','Veículos',''],db.customers.filter(c=>matches(c.name,c.phone,c.email)).map(c=>tr(esc(c.name),esc(c.phone),esc(c.email),db.cars.filter(v=>v.customer===c.id).length,rowAction('Editar',"customerForm('"+c.id+"')")+' '+rowAction('+ Veículo',"carForm('', '"+c.id+"')")))))}
 function editForm(title,fields,submit){modal(title,'<form><div class="form-grid">'+fields+'</div>'+formActions()+'</form>');$('.dialog form').onsubmit=e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target));for(let k in f)f[k]=f[k].trim();if(submit(f)===false)return;save();closeModal();render();toast('Cadastro salvo.')}}
 function customerForm(id){let c=find(db.customers,id)||{};editForm(id?'Editar cliente':'Novo cliente',field('Nome','name',c.name,'text','required')+field('Telefone','phone',c.phone,'tel')+field('E-mail','email',c.email,'email')+field('CPF ou CNPJ (opcional)','doc',c.doc),f=>{if(!f.name)return false;if(id)Object.assign(c,f);else db.customers.push({...f,id:uid()})})}
-function selectField(label,name,list,selected,change=''){return '<label><span class="form-label">'+label+'</span><select required class="input" name="'+name+'" onchange="'+change+'"><option value="">Selecione</option>'+list.map(([id,t])=>'<option value="'+id+'" '+(id===selected?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label>'}
+function selectField(label,name,list,selected,change='',required=true){return '<label><span class="form-label">'+label+'</span><select '+(required?'required ':'')+'class="input" name="'+name+'" onchange="'+change+'"><option value="">Selecione</option>'+list.map(([id,t])=>'<option value="'+id+'" '+(id===selected?'selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label>'}
 function carsPage(){return head('Veículos','Consulte o histórico por placa ou proprietário.',button('+ Novo veículo','carForm()'))+panel('Veículos cadastrados','',searchBox('Buscar placa, modelo ou cliente...')+table(['Placa','Marca e modelo','Ano','Cliente','Ordens',''],db.cars.filter(c=>matches(c.plate,c.model,owner(c.customer))).map(c=>tr(esc(c.plate),esc([c.brand,c.model].filter(Boolean).join(' ')),esc(c.year),esc(owner(c.customer)),db.orders.filter(o=>(o.cars||[o.car]).some(v=>v.id===c.id)).length,rowAction('Editar',"carForm('"+c.id+"')")+' '+rowAction('Histórico',"historyCar('"+c.id+"')")))))}
 function historyCar(id){modal('Histórico do veículo',orderTable(db.orders.filter(o=>(o.cars||[o.car]).some(v=>v.id===id))))}
 function carForm(id,customer){if(!db.customers.length)return customerForm();let c=find(db.cars,id)||{};editForm(id?'Editar veículo':'Novo veículo',selectField('Cliente','customer',db.customers.map(x=>[x.id,x.name]),c.customer||customer)+field('Placa','plate',c.plate,'text','required maxlength="10"')+field('Marca','brand',c.brand)+field('Carro / modelo','model',c.model,'text','required')+field('Cor','color',c.color),f=>{f.plate=clean(f.plate);if(!f.model||!f.plate||db.cars.some(v=>v.plate===f.plate&&v.id!==id)){toast('Confira o modelo e a placa. A placa deve ser única.');return false}if(id)Object.assign(c,f);else db.cars.push({...f,id:uid()})})}
@@ -364,7 +365,8 @@ function newOrder(id,step=id?2:0){
    <div id="info" class="fields">${area('message','Mecânico',v.message)+selectField('Status','status',[['open','Abertura'],['work','Em andamento'],['ready','Serviço finalizado']],v.status||'work')+field('KM atual','km',v.km,'number','min="0"')+area('internal','Anotações internas · privadas',v.internal)+area('notes','Observações na nota',v.notes)}</div>
    <div class="toolbar">${act('Fotos ('+(v.photos||[]).length+')','photos')+act('Desfazer alterações','undo')}</div>
    <form id="lineform"><h3>Produtos e serviços</h3><div class="fields">${field('Pesquisar cadastro','lookupItem','','search','autocomplete="off" placeholder="Buscar por nome"')}
-   ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque']],'service')+'<div id="supplierBox">'+field('Auto Peça (opcional)','supplier','','text','list="supplierNames" autocomplete="off" placeholder="Buscar ou digitar Auto Peça"')+'<datalist id="supplierNames"></datalist>'+act('Salvar Auto Peça','saveSupplier')+'</div>'+field('Descrição (opcional)','itemDescription','','text','placeholder="Pode deixar em branco"')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')}</div>
+   ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque']],'service')+'<div id="supplierBox">'+field('Auto Peça (opcional)','supplier','','text','list="supplierNames" autocomplete="off" placeholder="Buscar ou digitar Auto Peça"')+'<datalist id="supplierNames"></datalist>'+act('Salvar Auto Peça','saveSupplier')+'</div>'+field('Descrição (opcional)','itemDescription','','text','placeholder="Pode deixar em branco"')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')}
+   ${selectField('Lado','side',[['Direito','Direito'],['Esquerdo','Esquerdo']],'','',false)+selectField('Posição','position',[['Dianteiro','Dianteiro'],['Traseiro','Traseiro']],'','',false)}</div>
    <div class="toolbar"><b id="preview"></b><div class="actions">${act('+ Novo produto ou serviço','create')}${act('Limpar','clear')}<button class="button app-primary small">Adicionar item</button></div></div></form>
    <div id="listed"></div><div class="modal-actions">${act('Continuar para pagamentos','next','app-primary')}</div>`
    stage.querySelector('[name=current]').onchange=e=>{index=o.cars.findIndex(x=>x.id===e.target.value);draw()}
@@ -500,7 +502,7 @@ function newOrder(id,step=id?2:0){
     }
     $('#listed').innerHTML=rows(Object.keys(labels),kind=>{
      const heading=labels[kind]
-     const lines=o.items.map((l,i)=>l.vehicle===v.id&&l.kind===kind?tr(esc(itemTitle(l))+(l.supplier?'<br><small>Auto Peça: '+esc(l.supplier)+'</small>':''),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)),act('Remover','drop'+i)):'').filter(Boolean)
+     const lines=o.items.map((l,i)=>l.vehicle===v.id&&l.kind===kind?tr(esc(itemDescriptionForPrint(l))+(l.supplier?'<br><small>Auto Peça: '+esc(l.supplier)+'</small>':''),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)),act('Remover','drop'+i)):'').filter(Boolean)
      const subtotal='<div class="item-total'+(kind==='service'?' service-total':'')+'"><span>Subtotal · '+labels[kind]+'</span><strong>'+brl(sums[kind])+'</strong></div>'
      const combined=kind==='external'?'<div class="item-total parts-total"><div>Total de peças<small>Estoque '+brl(sums.part)+' + Externas '+brl(sums.external)+'</small></div><strong>'+brl(money(sums.part+sums.external))+'</strong></div>':''
      return '<h3>'+heading+'</h3><input class="search" type="search" placeholder="Filtrar itens">'+table(['Descrição','Qtd.','Preço','Desconto','Total',''],lines)+subtotal+combined
@@ -557,18 +559,139 @@ function newOrder(id,step=id?2:0){
  }
  draw(step)
 }
+let printProfile={}
+function pixText(key,merchant,city,amount,no){
+ const ascii=(s,n)=>String(s).normalize('NFD').replace(/[^a-zA-Z0-9 ]/g,'').trim().toUpperCase().slice(0,n)
+ const field=(id,s)=>id+String(s.length).padStart(2,'0')+s
+ const value=money(amount).toFixed(2)
+ const name=ascii(merchant,25),town=ascii(city,15)
+ if(!name||!town||!/^\S+@\S+\.\S+$/.test(key)||/[^!-~]/.test(key)||key.length>77||!/^\d{1,10}\.\d{2}$/.test(value)||Number(value)<=0)throw Error('Pix inválido')
+ const payload='000201'+field('26',field('00','br.gov.bcb.pix')+field('01',key))+'520400005303986'+field('54',value)+'5802BR'+field('59',name)+field('60',town)+field('62',field('05','OS'+ascii(no,22).replace(/ /g,'')))+'6304'
+ let crc=65535
+ for(const c of payload){
+  crc^=c.charCodeAt(0)<<8
+  for(let i=0;i<8;i++)crc=((crc<<1)^((crc&32768)?4129:0))&65535
+ }
+ return payload+crc.toString(16).toUpperCase().padStart(4,'0')
+}
+function pixSVG(QR,text){
+ const qr=new QR(-1,0)
+ qr.addData(text);qr.make()
+ const n=qr.getModuleCount()
+ let path=''
+ for(let y=0;y<n;y++)for(let x=0;x<n;x++)if(qr.isDark(y,x))path+='M'+(x+4)+' '+(y+4)+'h1v1h-1z'
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 '+(n+8)+' '+(n+8)+'" width="32mm" height="32mm" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path fill="black" d="'+path+'"/></svg>'
+}
+const noteStyle=`<style>
+#outOS .note{font:10pt/1.08 Arial,sans-serif;color:#000;background:white;print-color-adjust:exact;-webkit-print-color-adjust:exact;overflow-wrap:anywhere}
+#outOS .note header{position:relative;text-align:center;padding:0 26mm;min-height:27mm;white-space:pre-line;font-size:9pt;line-height:1.22}
+#outOS .note header img{position:absolute;left:1mm;top:0;width:25mm;height:26mm;object-fit:contain}
+#outOS .note header b{display:block;font-size:12pt;margin-bottom:1.5mm}
+#outOS .note header strong{display:block;font-size:10pt;margin-bottom:1mm}
+#outOS .note h2{text-align:center;font-size:14pt;margin:3.5mm 0 4mm;letter-spacing:0}
+#outOS .note table{width:100%;border-collapse:collapse;table-layout:fixed;margin:0 0 3mm;font:inherit;color:black}
+#outOS .note td{color:black;font:inherit;border:.28mm solid black;white-space:normal;vertical-align:top;padding:.55mm .65mm;text-align:left;background:white}
+#outOS .note .right,#outOS .note .numbers td{text-align:right}
+#outOS .note .center{text-align:center}
+#outOS .note .gray td{background:#e3e3e3}
+#outOS .note .band td{background:#bdbdbd;font-weight:bold}
+#outOS .note .numbers td:first-child{text-align:left}
+#outOS .note .entry:nth-child(even) td{background:#f0eeee}
+#outOS .note .compact td{padding:.4mm .55mm}
+#outOS .note .vehicle td{padding:1.3mm .65mm}
+#outOS .note .vehicle{margin:5mm 0}
+#outOS .note .vehicle,.note .keep,.note tr{break-inside:avoid}
+#outOS .note .signature td{height:16mm;vertical-align:bottom;text-align:center}
+#outOS .note .signature span{display:block;width:83%;margin:auto;border-top:.25mm solid black;padding-top:.6mm}
+#outOS .note .end{display:flex;align-items:center;justify-content:space-between;gap:4mm;break-inside:avoid}
+#outOS .note .end svg{flex:none}
+#outOS .note .notes{white-space:pre-wrap}
+#outOS .note .amount{font-size:12pt;margin-top:2mm}
+</style>`
+function a4Note(o,title,qr=''){
+ const profile=printProfile,c=o.client
+ const resp=esc(profile.responsible||db.name)
+ const number=esc(String(o.no).padStart(4,'0'))
+ const cars=o.cars||[{...o.car,notes:o.notes||o.issue,km:o.km}]
+ const lines=o.cars?o.items:o.items.map(l=>({...l,kind:'part'}))
+ if(!o.cars&&(o.service||o.labor))lines.push({kind:'service',name:o.service||'Mão de obra',price:o.labor||0,qty:1})
+ const sum=items=>money(items.reduce((a,l)=>a+costLine(l),0))
+ const gross=money(lines.reduce((a,l)=>a+l.qty*l.price,0)+num(o.extra))
+ const paid=received(o),balance=money(due(o))
+ const columns=widths=>'<colgroup>'+widths.map(w=>'<col style="width:'+w+'%">').join('')+'</colgroup>'
+ const status=o.cancelled?'Cancelada':o.delivered?'Entregue':o.done?'Finalizada':'Em andamento'
+ const header=profile.document||db.contact
+ const time=o.opened?.split('T')[1]||''
+ const items=(name,arr)=>`<tr class="numbers band"><td>${name}</td><td>Qtd.</td><td>R$ Unitário</td><td>R$ Bruto</td><td>Desconto</td><td>R$ Líquido</td></tr>`+
+ arr.map(l=>`<tr class="numbers entry"><td>${esc(itemDescriptionForPrint(l))}</td><td>${esc(l.qty)}</td><td>${brl(l.price)}</td><td>${brl(money(l.qty*l.price))}</td><td>${brl(l.discount)}</td><td>${brl(costLine(l))}</td></tr>`).join('')
+ const vehicle=v=>{
+  const list=lines.filter(l=>!o.cars||l.vehicle===v.id)
+  const parts=list.filter(l=>l.kind!=='service'),jobs=list.filter(l=>l.kind==='service')
+  return `<table class="vehicle">${columns([55,15,30])}
+   <tr class="gray"><td colspan="3" class="center"><b>VEÍCULO(S) DESTA ORDEM DE SERVIÇO</b></td></tr>
+   <tr class="gray"><td colspan="3"><b>Veículo:<br>${esc([v.model,v.color].filter(Boolean).join(' ').toUpperCase())}</b></td></tr>
+   <tr class="gray"><td><b>Placa:<br>${esc(v.plate||'----')}</b></td><td class="right" colspan="2"><b>Marca:<br>${esc(v.brand)}</b></td></tr>
+   <tr class="gray"><td colspan="2"><b>Técnico responsável:<br>${resp}</b></td><td class="right"><b>Status:<br>${status}</b></td></tr>
+   <tr><td><b>KM:</b><br>${esc(v.km||'---')}</td><td colspan="2" class="notes"><b>Observações:</b><br>${esc(v.notes||'-')}</td></tr>
+   </table><table class="compact">${columns([32,8,15,15,15,15])}
+   ${items('Produtos',parts)}${items('Serviços',jobs)}
+   <tr class="numbers"><td colspan="2" class="right" style="text-align:right"><b>Total em Produtos:</b><br>${brl(sum(parts))}</td><td colspan="2"><b>Total em Serviços:</b><br>${brl(sum(jobs))}</td><td colspan="2"><b>Total do(a) Veículo:</b><br>${brl(sum(list))}</td></tr></table>`
+ }
+ const payments=db.transactions.filter(t=>t.orderId===o.id)
+ return `<article class="note"><header>${db.logo?'<img alt="" src="'+esc(db.logo)+'">':''}<b>${esc(db.name.toUpperCase())}</b><strong>${esc(header)}</strong>${esc([profile.address,profile.phone].filter(Boolean).join('\n'))}</header>
+ <h2>${title.toUpperCase()} Nº${number}</h2>
+ <table>${columns([30,40,30])}<tr><td>Data / Hora de entrada:<br>${dateBR(o.date)} ${esc(time)}</td><td class="center">Responsável:<br>${resp}</td><td class="right">Data / Hora de saída/entrega:<br>${esc(o.closed||'—')}</td></tr></table>
+ <table>${columns([30,30,40])}<tr class="gray"><td colspan="2"><b>Cliente:</b> ${esc(c.name)}</td><td><b>Celular:</b> ${esc(c.whatsapp||c.phone)}</td></tr>
+ <tr><td><b>CPF / CNPJ:</b> ${esc(c.doc)}</td><td><b>Telefone:</b> ${esc(c.phone)}</td><td><b>Email:</b> ${esc(c.email)}</td></tr></table>
+ ${cars.map(vehicle).join('')}
+ ${o.extra?'<div>Adicional · '+esc(o.extraName)+' '+brl(o.extra)+'</div>':''}
+ <table class="compact">${columns([85,15])}<tr class="band"><td>Pagamentos</td><td class="right">R$ Valor</td></tr>
+ ${payments.map(t=>'<tr class="entry"><td>'+esc(t.method)+(t.installments>1?' · '+num(t.installments)+'x':'')+'</td><td class="right">'+brl(t.value)+'</td></tr>').join('')||'<tr><td>—</td><td class="right">'+brl(0)+'</td></tr>'}</table>
+ <div class="keep"><table>${columns([25,15,15,15,15,15])}<tr class="numbers"><td style="text-align:right"><b>Totais da Ordem de Serviço:</b></td>
+ ${['R$ bruto','R$ desconto','R$ líquido','R$ total já pago','R$ total a pagar'].map((label,i)=>'<td>'+label+'<br><b>'+brl([gross,money(gross-o.total),o.total,paid,balance][i])+'</b></td>').join('')}</tr></table>
+ <table class="signature"><tr><td><span>Assinatura do cliente</span></td><td><span>Assinatura do responsável</span></td></tr></table>
+ <div class="end"><div>Estamos muito felizes por tê-lo como nosso cliente.<br>Atenciosamente,<br><b>${esc(db.name)}</b>
+ ${qr?'<br><b>CHAVE PIX: '+esc(profile.pix)+'</b><div class="amount"><b>Pix · '+brl(balance)+'</b></div>':''}</div>${qr}</div></div></article>`
+}
+
 function printMenu(o){
  const markup=selectField('Documento','title',[['os','Ordem de serviço'],['quote','Orçamento']],'os')+selectField('Papel','size',[['A4','A4'],['duas','A4 · duas vias'],['58','Térmica 58 mm'],['80','Térmica 80 mm']],'A4')
  modal('Impressão',markup+'<div class="modal-actions"><button class="button secondary" id="labels">Imprimir identificadores</button><button class="button app-primary" id="printNow">Imprimir</button></div>')
- function run(labels){
-  let size=$('[name=size]').value,title=$('[name=title]').value==='quote'?'Orçamento':'Ordem de serviço'
-  document.getElementById('outOS')?.remove();const output=document.createElement('div');output.id='outOS'
-  const thermal=['58','80'].includes(size)
-  output.className=thermal?'roll':size==='duas'?'twice':''
-  if(thermal)output.style.width=(Number(size)-7)+'mm'
-  const copy=labels?(o.cars||[o.car]).map(v=>'<article class="labelOS"><b>'+osNo(o)+'</b><br>'+esc(o.client.name)+'<br>'+esc(carLabel(v))+'</article>').join(''):receipt(o).replace('Ordem de serviço',title)
-  output.innerHTML='<style>@media print{@page{size:'+(thermal?'auto;margin:2mm':'A4;margin:10mm')+'}body>*:not(#outOS){display:none!important}#outOS{display:block!important}}</style>'+copy.repeat(size==='duas'?2:1)
-  document.body.append(output);window.addEventListener('afterprint',()=>output.remove(),{once:true});window.print()
+ async function run(labels){
+  const btn=$('#printNow')
+  if(btn.disabled)return
+  const size=$('[name=size]').value,title=$('[name=title]').value==='quote'?'Orçamento':'Ordem de serviço'
+  const thermal=['58','80'].includes(size),full=!labels&&size==='A4'
+  btn.disabled=true
+  let output
+  try{
+   let qr=''
+   if(full&&connected){
+    await queue
+    const [latest]=await api('/rest/v1/oficina_dados?select=revisao,impressao')
+    if(conflict||!latest||latest.revisao!==revision){
+     toast('Os dados mudaram. Recarregue a página antes de imprimir.')
+     return
+    }
+    printProfile=latest.impressao||{}
+   }
+   if(full&&title==='Ordem de serviço'&&!o.cancelled&&money(due(o))>0&&printProfile.pix){
+    const {default:QR}=await import('./qr.js')
+    qr=pixSVG(QR,pixText(printProfile.pix,db.name,printProfile.city,due(o),o.no))
+   }
+   if(!btn.isConnected)return
+   document.getElementById('outOS')?.remove()
+   output=document.createElement('div');output.id='outOS'
+   output.className=thermal?'roll':size==='duas'?'twice':''
+   if(thermal)output.style.width=(Number(size)-7)+'mm'
+   const copy=labels?(o.cars||[o.car]).map(v=>'<article class="labelOS"><b>'+osNo(o)+'</b><br>'+esc(o.client.name)+'<br>'+esc(carLabel(v))+'</article>').join(''):full?a4Note(o,title,qr):receipt(o).replace('Ordem de serviço',title)
+   output.innerHTML='<style>@media print{@page{size:'+(thermal?'auto;margin:2mm':'A4;margin:10mm')+'}body>*:not(#outOS){display:none!important}#outOS{display:block!important}}</style>'+(full?noteStyle:'')+copy.repeat(size==='duas'?2:1)
+   document.body.append(output)
+   await Promise.all([...output.querySelectorAll('img')].map(img=>img.decode()))
+   if(!btn.isConnected){output.remove();return}
+   window.addEventListener('afterprint',()=>output.remove(),{once:true});window.print()
+  }catch{output?.remove();toast('Não foi possível preparar a impressão. Confira a logo e a conexão e tente novamente.')}
+  finally{btn.disabled=false}
  }
  $('#labels').onclick=()=>run(true);$('#printNow').onclick=()=>run(false)
 }
@@ -589,6 +712,9 @@ function serviceMatches(value){
  const exact=jobs.filter(j=>[j.name,j.id,j.name+' · '+j.id].some(t=>norm(t)===q))
  return exact.length?exact:jobs.filter(j=>norm(j.name).includes(q))
 }
+function itemDescriptionForPrint(l){
+ return [itemTitle(l),l.side,l.position].filter(Boolean).join(' · ')
+}
 function itemTitle(l){
  if(l.kind!=='service'||(l.name&&l.name!=='Serviço'))return l.name
  const match=find(db.jobs||[],l.id)
@@ -598,7 +724,7 @@ function itemTitle(l){
 }
 function receipt(o){
  if(!o.cars)return legacyReceipt(o)
- return '<article class="paper"><h3>'+esc(db.name)+'</h3>'+esc(db.contact)+'<p>Ordem de serviço · '+osNo(o)+' · '+(o.cancelled?'Cancelada':o.delivered?'Entregue':o.done?'Finalizada':'Em andamento')+'<br>Entrada '+dateBR(o.date)+' '+esc(o.opened?.slice(11))+' · '+esc(o.local||'Interno')+(o.closed?' · Fechamento '+esc(o.closed):'')+'</p><b>Cliente</b><p>'+[o.client.name,o.client.phone,o.client.doc,o.client.email].filter(Boolean).map(esc).join(' · ')+'</p>'+o.cars.map(v=>'<b>'+esc(carLabel(v))+'</b><p>'+[v.color,v.km&&v.km+' km'].filter(Boolean).map(esc).join(' · ')+'</p>'+table(['Descrição','Qtd.','Unitário','Desc.','Total'],o.items.filter(l=>l.vehicle===v.id).map(l=>tr(esc(itemTitle(l)),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)))))+'<p style="white-space:pre-wrap">'+[v.notes].filter(Boolean).map(esc).join('\n')+'</p>').join('')+'<p>Adicional '+esc(o.extraName)+' '+brl(o.extra)+' · Desconto geral '+brl(o.discount)+'</p><div class="cart-total">Total <span>'+brl(o.total)+'</span></div><div class="sign">Assinatura do cliente</div><small>Documento sem valor fiscal.</small></article>'
+ return '<article class="paper"><h3>'+esc(db.name)+'</h3>'+esc(db.contact)+'<p>Ordem de serviço · '+osNo(o)+' · '+(o.cancelled?'Cancelada':o.delivered?'Entregue':o.done?'Finalizada':'Em andamento')+'<br>Entrada '+dateBR(o.date)+' '+esc(o.opened?.slice(11))+' · '+esc(o.local||'Interno')+(o.closed?' · Fechamento '+esc(o.closed):'')+'</p><b>Cliente</b><p>'+[o.client.name,o.client.phone,o.client.doc,o.client.email].filter(Boolean).map(esc).join(' · ')+'</p>'+o.cars.map(v=>'<b>'+esc(carLabel(v))+'</b><p>'+[v.color,v.km&&v.km+' km'].filter(Boolean).map(esc).join(' · ')+'</p>'+table(['Descrição','Qtd.','Unitário','Desc.','Total'],o.items.filter(l=>l.vehicle===v.id).map(l=>tr(esc(itemDescriptionForPrint(l)),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)))))+'<p style="white-space:pre-wrap">'+[v.notes].filter(Boolean).map(esc).join('\n')+'</p>').join('')+'<p>Adicional '+esc(o.extraName)+' '+brl(o.extra)+' · Desconto geral '+brl(o.discount)+'</p><div class="cart-total">Total <span>'+brl(o.total)+'</span></div><div class="sign">Assinatura do cliente</div><small>Documento sem valor fiscal.</small></article>'
 }
 function legacyReceipt(o){
  const c=o.client,v=o.car
