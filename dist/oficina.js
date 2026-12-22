@@ -180,7 +180,7 @@ function newOrder(id,step=id?2:0){
    <div id="info" class="fields">${field('Técnico responsável','tech',v.tech)+selectField('Status','status',[['open','Abertura'],['work','Em andamento'],['ready','Serviço finalizado']],v.status||'work')+field('KM atual','km',v.km,'number','min="0"')+area('internal','Anotações internas · privadas',v.internal)+area('diagnosis','Diagnóstico e solução',v.diagnosis)+area('notes','Observações na nota',v.notes)}</div>
    <div class="toolbar">${act('Fotos ('+(v.photos||[]).length+')','photos')+act('Desfazer alterações','undo')}</div>
    <form id="lineform"><h3>Produtos e serviços</h3><div class="fields">${field('Pesquisar cadastro','lookupItem','','search','list="catOS" placeholder="Nome ou código"')}<datalist id="catOS">${rows(catalog,x=>'<option value="'+esc(x.name+' · '+(x.sku||x.id))+'">')}</datalist>
-   ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque']],'service')+field('Fornecedor (opcional)','supplier','','text','placeholder="Autopeça de origem"')+field('Descrição','name','','text','required')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')+field('Técnico do item','tech',v.tech)}</div>
+   ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque']],'service')+field('Fornecedor (opcional)','supplier','','text','placeholder="Autopeça de origem"')+field('Descrição (opcional)','name')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')+field('Técnico do item','tech',v.tech)}</div>
    <div class="toolbar"><b id="preview"></b><div class="actions">${act('+ Novo produto ou serviço','create')}${act('Limpar','clear')}<button class="button app-primary small">Adicionar item</button></div></div></form>
    <div id="listed"></div><div class="modal-actions">${act('Continuar para pagamentos','next','app-primary')}</div>`
    stage.querySelector('[name=current]').onchange=e=>{index=o.cars.findIndex(x=>x.id===e.target.value);draw()}
@@ -213,8 +213,8 @@ function newOrder(id,step=id?2:0){
     save();catalog.push(x);a.kind.value=f.kind;syncKind();a.lookupItem.value=x.name+' · '+(x.sku||x.id);a.lookupItem.oninput();preview()}))
    line.onsubmit=e=>{e.preventDefault();const f=val(line),x=lookup()
     if(f.kind==='part'&&!x?.sku)return toast('Selecione uma peça cadastrada pelo nome ou código.')
-    const l={...f,id:x?.id||uid(),qty:num(f.qty),price:num(f.price),discount:num(f.discount),vehicle:v.id}
-    if(!l.name||costLine(l)<0)return toast('Confira a descrição e o desconto.')
+    const l={...f,name:f.name.trim()||x?.name||(f.kind==='external'?'Peça externa':'Serviço'),id:x?.id||uid(),qty:num(f.qty),price:num(f.price),discount:num(f.discount),vehicle:v.id}
+    if(costLine(l)<0)return toast('O desconto não pode ultrapassar o valor do item.')
     o.items.push(l);dirty=true;line.reset();syncKind();preview();list()}
    function list(){
     $('#listed').innerHTML=rows(['part','external','service'],kind=>'<h3>'+(kind==='part'?'Peças do estoque':kind==='external'?'Peças externas · sem baixa no estoque':'Serviços')+'</h3><input class="search" type="search" placeholder="Filtrar itens">'+table(['Descrição','Técnico','Qtd.','Preço','Desconto','Total',''],o.items.map((l,i)=>l.vehicle===v.id&&l.kind===kind?tr(esc(l.name)+(l.supplier?'<br><small>Fornecedor: '+esc(l.supplier)+'</small>':''),esc(l.tech),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)),act('Remover','drop'+i)):'').filter(Boolean)))
