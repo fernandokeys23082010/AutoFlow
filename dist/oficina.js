@@ -190,7 +190,7 @@ function newOrder(id,step=id?2:0){
    const garage=db.cars.filter(x=>x.customer===c.id)
    stage.innerHTML=`<div class="split"><form id="caradd"><h3>Veículo do cliente</h3>${selectField('Cadastro','registered',[['new','Novo veículo'],...garage.map(x=>[x.id,carLabel(x)])],'new')}
     <div class="form-grid">${field('Placa','plate','','text','required maxlength="10"')+field('Carro / modelo','model','','text','required')+field('Marca','brand','','text','required')+field('Cor','color','','text','required')+field('KM atual (opcional)','km','','number','min="0"')}</div>
-    <details><summary>Campos personalizados</summary>${area('custom','Informações adicionais do veículo','')}</details><label><input type="checkbox" name="remember" checked> Salvar no cadastro do cliente</label>
+    <details><summary>Campos personalizados</summary>${area('custom','Informações adicionais do veículo','')}</details><label><input type="checkbox" name="remember" disabled autocomplete="off"> Salvar no cadastro do cliente</label>
     <div class="modal-actions"><button class="button app-primary">Adicionar à OS</button></div></form>
     <div><h3>Veículos da ordem</h3>${table(['Placa','Modelo','Marca',''],o.cars.map((x,i)=>tr(esc(x.plate),esc(x.model),esc(x.brand),act('Remover','remove'+i))))}${v?act('Serviços e produtos','next','app-primary'):''}</div></div>`
    const car=$('#caradd')
@@ -198,7 +198,6 @@ function newOrder(id,step=id?2:0){
    car.onsubmit=e=>{e.preventDefault();let {registered,remember,...f}=val(car);f.plate=clean(f.plate)
     if(!f.plate||!f.model||!f.brand||!f.color||o.cars.some(x=>x.plate===f.plate)||db.cars.some(x=>x.plate===f.plate&&x.id!==registered))return toast('Confira os campos e se a placa já está cadastrada.')
     f.id=registered==='new'?uid():registered;f.customer=c.id
-    if(remember){if(registered==='new')db.cars.push({...f});else Object.assign(find(db.cars,f.id),f);save()}
     o.cars.push(f);index=o.cars.length-1;dirty=true;draw(2)}
    o.cars.forEach((x,i)=>bind('remove'+i,()=>{if(o.items.some(l=>l.vehicle===x.id))return toast('Remova primeiro os itens deste carro.');o.cars.splice(i,1);index=0;dirty=true;draw()}))
    bind('next',()=>draw(2))
@@ -372,7 +371,6 @@ function newOrder(id,step=id?2:0){
     db.externalParts=[external,...(db.externalParts||[]).filter(y=>key(y.name)!==key(external.name))]
    }
    o.car=o.cars[0];o.km=o.car.km;o.tech=o.car.tech;o.internal=o.cars.flatMap(x=>[x.message,x.internal]).filter(Boolean).join('\n')
-   o.cars.forEach(x=>{let car=find(db.cars,x.id);if(car&&x.km)car.km=x.km})
    if(find(db.orders,o.id))db.orders=db.orders.map(x=>x.id===o.id?structuredClone(o):x)
    else{db.orders.unshift(structuredClone(o));db.next++}
    box.inert=true;save();await queue;if(conflict)return false;dirty=false;box.inert=false;render();return true
