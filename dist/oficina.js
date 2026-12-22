@@ -94,7 +94,7 @@ async function login(e){e.preventDefault();const form=e.target
 function importLocal(){if(revision)return;db=JSON.parse(localStorage.getItem('oficina-v1'));closeModal();save();render()}
 async function loadWorkshop(){
  let [row]=await api('/rest/v1/oficina_dados?select=dados,revisao')
- db=row?.dados||seed();revision=row?.revisao||0;openApp(location.hash.slice(5)||'ordens')
+ db=row?.dados||seed();revision=row?.revisao||0;openApp(location.hash.slice(5)||'inicio')
  if(!row&&localStorage.getItem('oficina-v1'))modal('Dados locais encontrados','<p>Deseja copiar os registros deste navegador para a conta que acabou de acessar? A cópia local será mantida.</p>'+button('Importar registros','importLocal()')+button('Agora não','closeModal()','secondary'))
 }
 async function start(){
@@ -116,7 +116,7 @@ async function start(){
  }
 
  if(connected){db=seed();$('#app').innerHTML=`<main class="access"><section><div class="brand" role="img" aria-label="GarageOS"><span class="mark"><i></i><i></i><i></i></span></div><h1>Sua oficina em perfeito funcionamento.</h1><p>Ordens de serviço, veículos e estoque de peças.</p></section><form onsubmit="login(event)"><h2>Acesse sua oficina</h2><label class="form-label">E-mail</label><input class="input" name="email" type="email" required autocomplete="email"><label class="form-label">Senha</label><input class="input" name="password" type="password" required minlength="8" autocomplete="current-password"><label style="display:flex;align-items:center;gap:9px;margin:16px 0 4px;font-size:14px;cursor:pointer"><input type="checkbox" id="rememberAccess" style="width:17px;height:17px;margin:0">Salvar cadastro neste dispositivo</label><button class="button app-primary wide">Entrar</button><button value="signup" class="button secondary wide">Criar conta</button><button type="button" class="button text-btn wide" onclick="resend(this)">Reenviar confirmação</button><p id="msg" role="status">No primeiro acesso, informe seu e-mail e uma senha com pelo menos 8 caracteres e clique em Criar conta.</p></form></main>`;return}
- openApp(location.hash.slice(5)||'ordens')
+ openApp(location.hash.slice(5)||'inicio')
 }
 const find=(list,id)=>list.find(x=>x.id===id),owner=id=>find(db.customers,id)?.name||'',carLabel=c=>c.plate+' · '+[c.brand,c.model].filter(Boolean).join(' '),clean=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,''),osNo=o=>'OS '+String(o.no).padStart(4,'0')
 function customers(){return head('Clientes','Cadastre o responsável pelo veículo.',button('+ Novo cliente','customerForm()'))+panel('Clientes cadastrados','',searchBox('Buscar cliente...')+table(['Nome','Telefone','E-mail','Veículos',''],db.customers.filter(c=>matches(c.name,c.phone,c.email)).map(c=>tr(esc(c.name),esc(c.phone),esc(c.email),db.cars.filter(v=>v.customer===c.id).length,rowAction('Editar',"customerForm('"+c.id+"')")+' '+rowAction('+ Veículo',"carForm('', '"+c.id+"')")))))}
