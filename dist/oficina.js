@@ -250,7 +250,15 @@ function newOrder(id,step=id?2:0){
    function preview(){$('#preview').textContent='Total do item · '+brl(num(a.qty.value)*num(a.price.value)-num(a.discount.value))}
    const input=a.lookupItem,ext=()=>a.kind.value==='external'
 
-   const pool=[...new Map([...(db.externalParts||[]),...db.products].map(x=>[key(x.name),x]).reverse()).values()]
+   function externalCatalog(){
+    // Preços de lançamentos antigos nunca substituem o preço do cadastro.
+    const byName=new Map()
+    for(const item of [...db.products,...(db.externalParts||[])]){
+     const name=key(item.name)
+     if(!byName.has(name))byName.set(name,item)
+    }
+    return [...byName.values()]
+   }
    const options=document.createElement('div')
    options.className='optionsOS';options.hidden=true;options.style.cssText='margin:4px 0;gap:3px;max-height:170px'
    const wrapper=document.createElement('div'),label=input.closest('label')
@@ -262,7 +270,7 @@ function newOrder(id,step=id?2:0){
     options.replaceChildren();options.hidden=true
     const q=key(input.value)
     if(!q)return
-    for(const x of (ext()?pool:catalog).filter(x=>key(x.name).includes(q)||key(x.sku).includes(q))){
+    for(const x of (ext()?externalCatalog():catalog).filter(x=>key(x.name).includes(q)||key(x.sku).includes(q))){
      const b=document.createElement('button');b.type='button';b.style.padding='8px'
      b.textContent=x.name+' · '+brl(x.price)
      b.onclick=()=>ext()?chooseExternal(x):chooseItem(x);options.append(b)
@@ -303,12 +311,11 @@ function newOrder(id,step=id?2:0){
    function newExternal(){
     pop('Cadastrar peça externa',field('Nome','name',input.value,'text','required')+field('Preço','price',a.price.value,'number','min="0" step=".01" required'),f=>{
      if(!f.name)return 'Informe o nome.'
+     if(db.products.some(p=>key(p.name)===key(f.name)))return 'Peça já cadastrada. Para alterar o preço, edite a peça no estoque.'
      const x={kind:'external',name:f.name,price:num(f.price)}
      rememberSupplier(a.supplier.value);refreshSuppliers()
      db.externalParts=[x,...(db.externalParts||[]).filter(y=>key(y.name)!==key(x.name))]
-     const i=pool.findIndex(y=>key(y.name)===key(x.name))
-     if(i>=0)pool.splice(i,1)
-     pool.unshift(x);saveCatalog()
+     saveCatalog()
     },'Salvar cadastro')
    }
    bind('create',()=>ext()?newExternal():pop('Cadastrar peça ou serviço',selectField('Tipo','kind',[['part','Peça'],['service','Serviço']],'part')+field('Nome','name','','text','required placeholder="Ex.: jogo de velas"')+field('Estoque inicial','stock',0,'number','min="0"')+field('Preço','price',0,'number','min="0" step=".01" required'),f=>{
@@ -319,7 +326,7 @@ function newOrder(id,step=id?2:0){
     }
     let x={id:uid(),name:f.name,price:num(f.price)}
     if(f.kind==='part')db.products.push(Object.assign(x,{stock:num(f.stock),sku:f.sku,min:1,cost:0,category:'Peças'}));else(db.jobs??=[]).push(x)
-    catalog.push(x);if(f.kind==='part')pool.push(x);saveCatalog()},'Salvar cadastro'))
+    catalog.push(x);saveCatalog()},'Salvar cadastro'))
    line.onsubmit=async e=>{e.preventDefault();if(box.inert)return;const f=val(line),x=lookup()
     if(f.kind==='part'&&!x?.sku)return toast('Selecione uma peça cadastrada pelo nome ou código.')
     let serviceName=''
@@ -346,7 +353,7 @@ function newOrder(id,step=id?2:0){
      if(l.vehicle===v.id&&Object.hasOwn(sums,l.kind))sums[l.kind]=money(sums[l.kind]+costLine(l))
     }
     $('#listed').innerHTML=rows(Object.keys(labels),kind=>{
-     const heading=labels[kind]+(kind==='external'?' · sem baixa no estoque':'')
+     const heading=labels[kind]
      const lines=o.items.map((l,i)=>l.vehicle===v.id&&l.kind===kind?tr(esc(itemTitle(l))+(l.supplier?'<br><small>Auto Peça: '+esc(l.supplier)+'</small>':''),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)),act('Remover','drop'+i)):'').filter(Boolean)
      const subtotal='<div class="item-total'+(kind==='service'?' service-total':'')+'"><span>Subtotal · '+labels[kind]+'</span><strong>'+brl(sums[kind])+'</strong></div>'
      const combined=kind==='external'?'<div class="item-total parts-total"><div>Total de peças<small>Estoque '+brl(sums.part)+' + Externas '+brl(sums.external)+'</small></div><strong>'+brl(money(sums.part+sums.external))+'</strong></div>':''
