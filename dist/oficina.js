@@ -361,8 +361,15 @@ function newOrder(id,step=id?2:0){
   }
   if(s===2){
    const catalog=[...db.products,...(db.jobs||[])]
+   const mechanicOptions=()=>{
+    const selected=v.message??v.tech??''
+    const names=[selected,...(db.mechanics||[]),...db.orders.flatMap(order=>(order.cars||[order.car]).map(car=>car?.mechanic||car?.tech))]
+    const unique=[...new Map(names.filter(key).reverse().map(n=>[key(n),n])).values()].sort((a,b)=>a.localeCompare(b,'pt-BR'))
+    return '<option value="">Selecione o mecânico</option>'+unique.map(n=>'<option value="'+esc(n)+'" '+(n===selected?'selected':'')+'>'+esc(n)+'</option>').join('')
+   }
+   const mechanicField='<div><label class="form-label" for="osMechanic">Mecânico</label><div style="display:flex;gap:6px"><select class="input" name="message" id="osMechanic">'+mechanicOptions()+'</select>'+act('+ Cadastrar','newMechanic')+'</div></div>'
    stage.innerHTML=`<div class="toolbar">${selectField('Veículo em atendimento','current',o.cars.map(x=>[x.id,carLabel(x)]),v.id)+act('+ Outro veículo','another')}</div>
-   <div id="info" class="fields">${area('message','Mecânico',v.message)+selectField('Status','status',[['open','Abertura'],['work','Em andamento'],['ready','Serviço finalizado']],v.status||'work')+field('KM atual','km',v.km,'number','min="0"')+area('internal','Anotações internas · privadas',v.internal)+area('notes','Observações na nota',v.notes)}</div>
+   <div id="info" class="fields">${mechanicField+selectField('Status','status',[['open','Abertura'],['work','Em andamento'],['ready','Serviço finalizado']],v.status||'work')+field('KM atual','km',v.km,'number','min="0"')+area('internal','Anotações internas · privadas',v.internal)+area('notes','Observações na nota',v.notes)}</div>
    <div class="toolbar">${act('Fotos ('+(v.photos||[]).length+')','photos')+act('Desfazer alterações','undo')}</div>
    <form id="lineform"><h3>Produtos e serviços</h3><div class="fields">${field('Pesquisar cadastro','lookupItem','','search','autocomplete="off" placeholder="Buscar por nome"')}
    ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque']],'service')+'<div id="supplierBox">'+field('Auto Peça (opcional)','supplier','','text','list="supplierNames" autocomplete="off" placeholder="Buscar ou digitar Auto Peça"')+'<datalist id="supplierNames"></datalist>'+act('Salvar Auto Peça','saveSupplier')+'</div>'+field('Descrição (opcional)','itemDescription','','text','placeholder="Pode deixar em branco"')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')}
@@ -372,6 +379,16 @@ function newOrder(id,step=id?2:0){
    stage.querySelector('[name=current]').onchange=e=>{index=o.cars.findIndex(x=>x.id===e.target.value);draw()}
    const original=structuredClone(v)
    $('#info').oninput=e=>{v[e.target.name]=e.target.value;dirty=true}
+   const pickMechanic=name=>{v.message=name;v.mechanic=name;v.tech='';dirty=true}
+   $('#osMechanic').onchange=e=>pickMechanic(e.target.value)
+   bind('newMechanic',()=>pop('Cadastrar mecânico',field('Nome do mecânico','name','','text','required maxlength="80"'),f=>{
+    if(!key(f.name))return 'Informe o nome.'
+    const names=db.mechanics??=[]
+    const existing=names.find(n=>key(n)===key(f.name))
+    if(!existing){names.push(f.name);save()}
+    pickMechanic(existing||f.name)
+    $('#osMechanic').innerHTML=mechanicOptions()
+   },'Salvar e selecionar'))
    bind('undo',()=>{o.cars[index]=original;draw()});bind('another',()=>draw(1));bind('next',()=>draw(3))
    bind('photos',()=>{let d=pop('Fotos internas','<input type="file" accept="image/*"><div class="pics"></div>')
     const show=()=>{const list=d.querySelector('.pics');list.replaceChildren();(v.photos||[]).forEach((src,i)=>{const img=new Image();img.src=src;const b=document.createElement('button');b.type='button';b.textContent='Remover';b.onclick=()=>{v.photos.splice(i,1);dirty=true;show()};list.append(img,b)})}
