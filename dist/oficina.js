@@ -191,7 +191,7 @@ function newOrder(id,step=id?2:0){
    stage.innerHTML=`<div class="toolbar">${selectField('Veículo em atendimento','current',o.cars.map(x=>[x.id,carLabel(x)]),v.id)+act('+ Outro veículo','another')}</div>
    <div id="info" class="fields">${area('message','Mecânico',v.message)+selectField('Status','status',[['open','Abertura'],['work','Em andamento'],['ready','Serviço finalizado']],v.status||'work')+field('KM atual','km',v.km,'number','min="0"')+area('internal','Anotações internas · privadas',v.internal)+area('notes','Observações na nota',v.notes)}</div>
    <div class="toolbar">${act('Fotos ('+(v.photos||[]).length+')','photos')+act('Desfazer alterações','undo')}</div>
-   <form id="lineform"><h3>Produtos e serviços</h3><div class="fields">${field('Pesquisar cadastro','lookupItem','','search','list="catOS" placeholder="Nome ou código"')}<datalist id="catOS">${rows(catalog,x=>'<option value="'+esc(x.name+' · '+(x.sku||x.id))+'">')}</datalist>
+   <form id="lineform"><h3>Produtos e serviços</h3><div class="fields">${field('Pesquisar cadastro','lookupItem','','search','autocomplete="off" placeholder="Buscar por nome"')}
    ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque']],'service')+field('Fornecedor (opcional)','supplier','','text','placeholder="Autopeça de origem"')+field('Descrição (opcional)','itemDescription','','text','placeholder="Pode deixar em branco"')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')+field('Técnico do item (opcional)','tech','')}</div>
    <div class="toolbar"><b id="preview"></b><div class="actions">${act('+ Novo produto ou serviço','create')}${act('Limpar','clear')}<button class="button app-primary small">Adicionar item</button></div></div></form>
    <div id="listed"></div><div class="modal-actions">${act('Continuar para pagamentos','next','app-primary')}</div>`
@@ -206,9 +206,16 @@ function newOrder(id,step=id?2:0){
    const line=$('#lineform'),a=line.elements
    a.itemDescription.required=false
    a.itemDescription.setCustomValidity('')
+   let selected=null
+   function chooseItem(x){
+    selected=x;input.value=x.name;a.itemDescription.value=x.name
+    a.price.value=x.price;a.kind.value=x.sku?'part':'service'
+    syncKind();preview()
+   }
    function lookup(){
     const q=key(input.value)
     if(!q||ext())return
+    if(selected&&selected.name===input.value)return selected
     const exact=catalog.find(x=>key(x.name+' · '+(x.sku||x.id))===q||key(x.sku)===q)
     if(exact)return exact
     const matches=catalog.filter(x=>key(x.name)===q&&!!x.sku===(a.kind.value==='part'))
@@ -229,16 +236,16 @@ function newOrder(id,step=id?2:0){
    function suggest(){
     options.replaceChildren();options.hidden=true
     const q=key(input.value)
-    if(!ext()||!q)return
-    for(const x of pool.filter(x=>key(x.name).includes(q)||key(x.sku).includes(q))){
+    if(!q)return
+    for(const x of (ext()?pool:catalog).filter(x=>key(x.name).includes(q)||key(x.sku).includes(q))){
      const b=document.createElement('button');b.type='button';b.style.padding='8px'
-     b.textContent=x.name+(x.sku?' · '+x.sku:'')+' · '+brl(x.price)
-     b.onclick=()=>chooseExternal(x);options.append(b)
+     b.textContent=x.name+' · '+brl(x.price)
+     b.onclick=()=>ext()?chooseExternal(x):chooseItem(x);options.append(b)
     }
     options.hidden=!options.childElementCount
    }
    input.oninput=()=>{
-    if(ext()){suggest();return}
+    selected=null;suggest();if(ext())return
     let x=lookup();if(x){a.itemDescription.value=x.name;a.price.value=x.price;a.kind.value=x.sku?'part':'service'}
    }
    input.onfocus=suggest
@@ -249,13 +256,12 @@ function newOrder(id,step=id?2:0){
     a.supplier.disabled=!external
     input.disabled=false
     input.autocomplete='off'
-    if(external)input.removeAttribute('list');else input.setAttribute('list','catOS')
-    input.placeholder=external?'Buscar ou digitar uma peça':'Nome ou código'
+    input.placeholder=external?'Buscar ou digitar uma peça':'Buscar por nome'
     label.querySelector('span').textContent=external?'Nome da peça externa':'Pesquisar cadastro'
     a.itemDescription.placeholder=external?'Detalhes opcionais':'Pode deixar em branco'
    }
-   a.kind.onchange=()=>{const x=lookup();if(ext()&&x){input.value=x.name;if(a.itemDescription.value===x.name)a.itemDescription.value=''}syncKind()}
-   line.oninput=preview;preview();syncKind();bind('clear',()=>{line.reset();syncKind();preview()})
+   a.kind.onchange=()=>{selected=null;const x=lookup();if(ext()&&x){input.value=x.name;if(a.itemDescription.value===x.name)a.itemDescription.value=''}syncKind()}
+   line.oninput=preview;preview();syncKind();bind('clear',()=>{selected=null;line.reset();syncKind();preview()})
    function newExternal(){
     pop('Cadastrar peça externa',field('Nome','name',input.value,'text','required')+field('Preço','price',a.price.value,'number','min="0" step=".01" required'),f=>{
      if(!f.name)return 'Informe o nome.'
@@ -271,12 +277,12 @@ function newOrder(id,step=id?2:0){
     }
     let x={id:uid(),name:f.name,price:num(f.price)}
     if(f.kind==='part')db.products.push(Object.assign(x,{stock:num(f.stock),sku:f.sku,min:1,cost:0,category:'Peças'}));else(db.jobs??=[]).push(x)
-    catalog.push(x);if(f.kind==='part')pool.push(x);$('#catOS').append(new Option(x.name,x.name+' · '+(x.sku||x.id)));save();a.kind.value=f.kind;syncKind();a.lookupItem.value=x.name+' · '+(x.sku||x.id);a.lookupItem.oninput();preview();queueMicrotask(()=>line.requestSubmit())},'Cadastrar e adicionar à OS'))
+    catalog.push(x);if(f.kind==='part')pool.push(x);save();chooseItem(x);queueMicrotask(()=>line.requestSubmit())},'Cadastrar e adicionar à OS'))
    line.onsubmit=async e=>{e.preventDefault();if(box.inert)return;const f=val(line),x=lookup()
     if(f.kind==='part'&&!x?.sku)return toast('Selecione uma peça cadastrada pelo nome ou código.')
     let serviceName=''
     if(f.kind==='service'){
-     const matches=serviceMatches(f.lookupItem)
+     const matches=x&&!x.sku?[x]:serviceMatches(f.lookupItem)
      if(matches.length>1)return toast('Escolha o serviço na lista de resultados.')
      const job=matches[0]
      serviceName=job?.name||f.lookupItem||f.itemDescription
@@ -294,7 +300,7 @@ function newOrder(id,step=id?2:0){
      pool.unshift(external)
     }
     const kind=a.kind.value
-    line.reset();a.kind.value=kind;syncKind();preview();list();toast('Item salvo na OS.')
+    selected=null;line.reset();a.kind.value=kind;syncKind();preview();list();toast('Item salvo na OS.')
    }
    function list(){
     $('#listed').innerHTML=rows(['part','external','service'],kind=>'<h3>'+(kind==='part'?'Peças do estoque':kind==='external'?'Peças externas · sem baixa no estoque':'Serviços')+'</h3><input class="search" type="search" placeholder="Filtrar itens">'+table(['Descrição','Técnico','Qtd.','Preço','Desconto','Total',''],o.items.map((l,i)=>l.vehicle===v.id&&l.kind===kind?tr(esc(itemTitle(l))+(l.supplier?'<br><small>Fornecedor: '+esc(l.supplier)+'</small>':''),esc(l.tech),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)),act('Remover','drop'+i)):'').filter(Boolean)))
