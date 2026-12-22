@@ -20,7 +20,7 @@ assert.equal(due(order),54.50)
 db.transactions.push({orderId:'z',value:54.50})
 assert.equal(due(order),0)
 db.orders.push(order)
-assert.ok(payments().includes('Quitado'))
+assert.ok(payments().includes('>Pago<'))
 const multi={cars:[{id:'1',plate:'AAA',model:'Uno',internal:'SEGREDO',notes:'Lubrificado'},{id:'2',plate:'BBB',model:'Polo'}],client:{name:'Teste'},no:3,date:'2026-12-21',items:[{vehicle:'1',kind:'part',id:'a',qty:2,price:35,discount:5,name:'Filtro'},{vehicle:'2',kind:'part',id:'a',qty:2,price:35,name:'Filtro'}],extra:10,discount:15}
 Object.assign(multi,totals(multi))
 assert.equal(multi.total,130)
