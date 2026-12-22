@@ -1,7 +1,52 @@
 let sessionToken='',revision=0,queue=Promise.resolve(),conflict=false
 const connected=!!(SUPA.url&&SUPA.key)
-async function api(path,method='GET',body){
- let r=await fetch(SUPA.url+path,{method,headers:{apikey:SUPA.key,...(sessionToken?{Authorization:'Bearer '+sessionToken}:{}),'Content-Type':'application/json',Prefer:'return=representation'},body:body?JSON.stringify(body):undefined})
+const sessionKey='garageos.auth.'+SUPA.url
+let authState=null,authStore=null
+function readSession(store){
+ try{return JSON.parse(store.getItem(sessionKey))}catch{return null}
+}
+function useSession(data,store,group){
+ authState={access_token:data.access_token,refresh_token:data.refresh_token,expires:data.expires_at||Math.floor(Date.now()/1000)+(data.expires_in||3600),group}
+ sessionToken=data.access_token
+ authStore=store
+ store.setItem(sessionKey,JSON.stringify(authState))
+}
+function forgetSession(){
+ if(authStore&&readSession(authStore)?.group===authState?.group)authStore.removeItem(sessionKey)
+ authStore=null;authState=null;sessionToken=''
+}
+async function renewSession(rejected){
+ const refresh=async()=>{
+  const saved=readSession(authStore)
+  if(!saved||saved.group!==authState?.group)throw Error('Sessão encerrada')
+  authState=saved;sessionToken=saved.access_token
+  if(saved.expires>Date.now()/1000+60&&rejected!==sessionToken)return
+  const data=await api('/auth/v1/token?grant_type=refresh_token','POST',{refresh_token:saved.refresh_token})
+  if(readSession(authStore)?.group!==saved.group)throw Error('Sessão encerrada')
+  useSession(data,authStore,saved.group)
+ }
+ return navigator.locks? navigator.locks.request(sessionKey,refresh):refresh()
+}
+async function signOut(){
+ await queue
+ if(conflict)return
+ const token=sessionToken
+ forgetSession()
+ try{await fetch(SUPA.url+'/auth/v1/logout?scope=local',{method:'POST',headers:{apikey:SUPA.key,Authorization:'Bearer '+token},signal:AbortSignal.timeout(4000)})}catch{}
+ location.reload()
+}
+window.addEventListener('storage',e=>{
+ if(authState&&e.storageArea===authStore&&(!e.key||e.key===sessionKey)&&readSession(authStore)?.group!==authState.group)location.reload()
+})
+async function api(path,method='GET',body,retry=true){
+ const rest=path.startsWith('/rest/')
+ if(rest&&authState)await renewSession()
+ const sent=sessionToken
+ let r=await fetch(SUPA.url+path,{method,headers:{apikey:SUPA.key,...(rest&&sessionToken?{Authorization:'Bearer '+sessionToken}:{}),'Content-Type':'application/json',Prefer:'return=representation'},body:body?JSON.stringify(body):undefined})
+ if(rest&&retry&&r.status===401&&authState){
+  await renewSession(sent)
+  return api(path,method,body,false)
+ }
  if(!r.ok){
  const info=await r.json().catch(()=>({}))
  throw Object.assign(new Error('Falha de acesso'),{code:info.error_code||info.code,status:r.status})
@@ -40,15 +85,37 @@ async function login(e){e.preventDefault();const form=e.target
  let signup=e.submitter?.value==='signup'
  let data=await api(signup?'/auth/v1/signup':'/auth/v1/token?grant_type=password','POST',Object.fromEntries(new FormData(e.target)))
  if(!data.access_token){$('#msg').textContent='Confira o e-mail de confirmação. Depois de confirmar, volte a esta página e clique em Entrar.';return}
- sessionToken=data.access_token
- let [row]=await api('/rest/v1/oficina_dados?select=dados,revisao')
- db=row?.dados||seed();revision=row?.revisao||0;openApp()
- if(!row&&localStorage.getItem('oficina-v1'))modal('Dados locais encontrados','<p>Deseja copiar os registros deste navegador para a conta que acabou de acessar? A cópia local será mantida.</p>'+button('Importar registros','importLocal()')+button('Agora não','closeModal()','secondary'))
- }catch(err){const message=sessionToken?'Login aceito, mas não foi possível carregar os dados da oficina. Tente novamente.':authMessage(err);sessionToken='';if($('#msg'))$('#msg').textContent=message;else toast(message)}
+ sessionStorage.removeItem(sessionKey)
+ localStorage.removeItem(sessionKey)
+ useSession(data,$('#rememberAccess').checked?localStorage:sessionStorage,crypto.randomUUID())
+ await loadWorkshop()
+ }catch(err){const message=sessionToken?'Login aceito, mas não foi possível carregar os dados da oficina. Tente novamente.':authMessage(err);forgetSession();if($('#msg'))$('#msg').textContent=message;else toast(message)}
  finally{delete form.dataset.busy}}
 function importLocal(){if(revision)return;db=JSON.parse(localStorage.getItem('oficina-v1'));closeModal();save();render()}
-function start(){
- if(connected){db=seed();$('#app').innerHTML=`<main class="access"><section><div class="brand" role="img" aria-label="GarageOS"><span class="mark"><i></i><i></i><i></i></span></div><h1>Sua oficina em perfeito funcionamento.</h1><p>Ordens de serviço, veículos e estoque de peças.</p></section><form onsubmit="login(event)"><h2>Acesse sua oficina</h2><label class="form-label">E-mail</label><input class="input" name="email" type="email" required autocomplete="email"><label class="form-label">Senha</label><input class="input" name="password" type="password" required minlength="8" autocomplete="current-password"><button class="button app-primary wide">Entrar</button><button value="signup" class="button secondary wide">Criar conta</button><button type="button" class="button text-btn wide" onclick="resend(this)">Reenviar confirmação</button><p id="msg" role="status">No primeiro acesso, informe seu e-mail e uma senha com pelo menos 8 caracteres e clique em Criar conta.</p></form></main>`;return}
+async function loadWorkshop(){
+ let [row]=await api('/rest/v1/oficina_dados?select=dados,revisao')
+ db=row?.dados||seed();revision=row?.revisao||0;openApp(location.hash.slice(5)||'ordens')
+ if(!row&&localStorage.getItem('oficina-v1'))modal('Dados locais encontrados','<p>Deseja copiar os registros deste navegador para a conta que acabou de acessar? A cópia local será mantida.</p>'+button('Importar registros','importLocal()')+button('Agora não','closeModal()','secondary'))
+}
+async function start(){
+ if(connected){
+  const store=readSession(sessionStorage)?sessionStorage:localStorage
+  const saved=readSession(store)
+  if(saved?.refresh_token&&saved.access_token&&saved.group){
+   $('#app').innerHTML='<main class="access"><h2>Carregando oficina…</h2></main>'
+   authStore=store;authState=saved;sessionToken=saved.access_token
+   try{await loadWorkshop();return}
+   catch(err){
+    if([400,401,403].includes(err.status))forgetSession()
+    else{
+     $('#app').innerHTML='<main class="access"><section><h2>Não foi possível carregar a oficina.</h2>'+button('Tentar novamente','location.reload()')+button('Sair','signOut()','secondary')+'</section></main>'
+     return
+    }
+   }
+  }
+ }
+
+ if(connected){db=seed();$('#app').innerHTML=`<main class="access"><section><div class="brand" role="img" aria-label="GarageOS"><span class="mark"><i></i><i></i><i></i></span></div><h1>Sua oficina em perfeito funcionamento.</h1><p>Ordens de serviço, veículos e estoque de peças.</p></section><form onsubmit="login(event)"><h2>Acesse sua oficina</h2><label class="form-label">E-mail</label><input class="input" name="email" type="email" required autocomplete="email"><label class="form-label">Senha</label><input class="input" name="password" type="password" required minlength="8" autocomplete="current-password"><label style="display:flex;align-items:center;gap:9px;margin:16px 0 4px;font-size:14px;cursor:pointer"><input type="checkbox" id="rememberAccess" style="width:17px;height:17px;margin:0">Salvar cadastro neste dispositivo</label><button class="button app-primary wide">Entrar</button><button value="signup" class="button secondary wide">Criar conta</button><button type="button" class="button text-btn wide" onclick="resend(this)">Reenviar confirmação</button><p id="msg" role="status">No primeiro acesso, informe seu e-mail e uma senha com pelo menos 8 caracteres e clique em Criar conta.</p></form></main>`;return}
  openApp(location.hash.slice(5)||'ordens')
 }
 const find=(list,id)=>list.find(x=>x.id===id),owner=id=>find(db.customers,id)?.name||'',carLabel=c=>c.plate+' · '+[c.brand,c.model].filter(Boolean).join(' '),clean=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,''),osNo=o=>'OS '+String(o.no).padStart(4,'0')
@@ -173,7 +240,7 @@ function completeOrder(id){
  if(!settle(o))return toast('Confira o estoque. Há peças indisponíveis ou a ordem já foi concluída.')
  save();render();viewOrder(id);toast('Ordem concluída. Estoque atualizado.')
 }
-function settings(){return head('Configurações','Dados exibidos na impressão da ordem.')+panel('Identificação da oficina','', '<form onsubmit="event.preventDefault();db.name=this.elements.empresa.value;db.contact=this.elements.contato.value;save();render()">'+field('Nome da oficina','empresa',db.name,'text','required')+field('CNPJ, endereço e telefone','contato',db.contact)+'<br><br><button class="button app-primary">Salvar</button></form><br>'+button('Baixar cópia dos dados','backup()','secondary')+(connected?button('Sair','location.reload()','secondary'):'<p>Armazenamento local neste navegador.</p>'))}
+function settings(){return head('Configurações','Dados exibidos na impressão da ordem.')+panel('Identificação da oficina','', '<form onsubmit="event.preventDefault();db.name=this.elements.empresa.value;db.contact=this.elements.contato.value;save();render()">'+field('Nome da oficina','empresa',db.name,'text','required')+field('CNPJ, endereço e telefone','contato',db.contact)+'<br><br><button class="button app-primary">Salvar</button></form><br>'+button('Baixar cópia dos dados','backup()','secondary')+(connected?button('Sair','signOut()','secondary'):'<p>Armazenamento local neste navegador.</p>'))}
 
 const money=n=>Math.round(n*100)/100
 function costLine(l){return money(l.qty*l.price-(l.discount||0))}
