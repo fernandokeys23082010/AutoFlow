@@ -262,12 +262,20 @@ function newOrder(id,step=id?2:0){
    }
    a.kind.onchange=()=>{selected=null;const x=lookup();if(ext()&&x){input.value=x.name;if(a.itemDescription.value===x.name)a.itemDescription.value=''}syncKind()}
    line.oninput=preview;preview();syncKind();bind('clear',()=>{selected=null;line.reset();syncKind();preview()})
+   function saveCatalog(){
+    options.hidden=true
+    save()
+    queue.then(()=>{if(!conflict){render();toast('Cadastro salvo. A OS não foi alterada.')}})
+   }
    function newExternal(){
     pop('Cadastrar peça externa',field('Nome','name',input.value,'text','required')+field('Preço','price',a.price.value,'number','min="0" step=".01" required'),f=>{
      if(!f.name)return 'Informe o nome.'
      const x={kind:'external',name:f.name,price:num(f.price)}
-     chooseExternal(x);queueMicrotask(()=>line.requestSubmit())
-    },'Cadastrar e adicionar à OS')
+     db.externalParts=[x,...(db.externalParts||[]).filter(y=>key(y.name)!==key(x.name))]
+     const i=pool.findIndex(y=>y.kind==='external'&&key(y.name)===key(x.name))
+     if(i>=0)pool.splice(i,1)
+     pool.unshift(x);saveCatalog()
+    },'Salvar cadastro')
    }
    bind('create',()=>ext()?newExternal():pop('Cadastrar peça ou serviço',selectField('Tipo','kind',[['part','Peça'],['service','Serviço']],'part')+field('Nome','name','','text','required placeholder="Ex.: jogo de velas"')+field('Estoque inicial','stock',0,'number','min="0"')+field('Preço','price',0,'number','min="0" step=".01" required'),f=>{
     if(!f.name)return 'Informe o nome.'
@@ -277,7 +285,7 @@ function newOrder(id,step=id?2:0){
     }
     let x={id:uid(),name:f.name,price:num(f.price)}
     if(f.kind==='part')db.products.push(Object.assign(x,{stock:num(f.stock),sku:f.sku,min:1,cost:0,category:'Peças'}));else(db.jobs??=[]).push(x)
-    catalog.push(x);if(f.kind==='part')pool.push(x);save();chooseItem(x);queueMicrotask(()=>line.requestSubmit())},'Cadastrar e adicionar à OS'))
+    catalog.push(x);if(f.kind==='part')pool.push(x);saveCatalog()},'Salvar cadastro'))
    line.onsubmit=async e=>{e.preventDefault();if(box.inert)return;const f=val(line),x=lookup()
     if(f.kind==='part'&&!x?.sku)return toast('Selecione uma peça cadastrada pelo nome ou código.')
     let serviceName=''
