@@ -48,7 +48,7 @@ async function login(e){e.preventDefault();const form=e.target
  finally{delete form.dataset.busy}}
 function importLocal(){if(revision)return;db=JSON.parse(localStorage.getItem('oficina-v1'));closeModal();save();render()}
 function start(){
- if(connected){db=seed();$('#app').innerHTML=`<main class="access"><section><div class="brand"><span class="mark"><i></i><i></i><i></i></span>AutoFlow</div><h1>Sua oficina em perfeito funcionamento.</h1><p>Ordens de serviço, veículos e estoque de peças.</p></section><form onsubmit="login(event)"><h2>Acesse sua oficina</h2><label class="form-label">E-mail</label><input class="input" name="email" type="email" required autocomplete="email"><label class="form-label">Senha</label><input class="input" name="password" type="password" required minlength="8" autocomplete="current-password"><button class="button app-primary wide">Entrar</button><button value="signup" class="button secondary wide">Criar conta</button><button type="button" class="button text-btn wide" onclick="resend(this)">Reenviar confirmação</button><p id="msg" role="status">No primeiro acesso, informe seu e-mail e uma senha com pelo menos 8 caracteres e clique em Criar conta.</p></form></main>`;return}
+ if(connected){db=seed();$('#app').innerHTML=`<main class="access"><section><div class="brand" role="img" aria-label="GarageOS"><span class="mark"><i></i><i></i><i></i></span></div><h1>Sua oficina em perfeito funcionamento.</h1><p>Ordens de serviço, veículos e estoque de peças.</p></section><form onsubmit="login(event)"><h2>Acesse sua oficina</h2><label class="form-label">E-mail</label><input class="input" name="email" type="email" required autocomplete="email"><label class="form-label">Senha</label><input class="input" name="password" type="password" required minlength="8" autocomplete="current-password"><button class="button app-primary wide">Entrar</button><button value="signup" class="button secondary wide">Criar conta</button><button type="button" class="button text-btn wide" onclick="resend(this)">Reenviar confirmação</button><p id="msg" role="status">No primeiro acesso, informe seu e-mail e uma senha com pelo menos 8 caracteres e clique em Criar conta.</p></form></main>`;return}
  openApp(location.hash.slice(5)||'ordens')
 }
 const find=(list,id)=>list.find(x=>x.id===id),owner=id=>find(db.customers,id)?.name||'',carLabel=c=>c.plate+' · '+[c.brand,c.model].filter(Boolean).join(' '),clean=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,''),osNo=o=>'OS '+String(o.no).padStart(4,'0')
@@ -107,7 +107,7 @@ function newOrder(id,step=id?2:0){
  if(!o.cars){o.cars=[{...o.car,km:o.km,tech:o.tech,notes:o.notes??o.issue,internal:o.internal}];o.items=o.items.map(l=>({...l,kind:'part',vehicle:o.car.id}));if(o.service||o.labor)o.items.push({kind:'service',name:o.service||'Mão de obra',qty:1,price:o.labor||0,vehicle:o.car.id})}
  let index=0,dirty=false
  const labels=['Cliente','Veículos','Serviços / Produtos','Pagamentos']
- modal('AutoFlow · '+osNo(o),'<div id="studio"></div>')
+ modal('GarageOS · '+osNo(o),'<div id="studio"></div>')
  const box=$('.dialog'),root=$('#studio')
  box.classList.add('studio')
  $('#modal').onclick=null
