@@ -33,7 +33,7 @@ async function removeProduct(id){
  if(cart[id])return toast('Retire a peça do carrinho antes de excluir.')
  const open=db.orders.find(o=>!o.done&&!o.cancelled&&o.items?.some(i=>i.id===id&&(!i.kind||i.kind==='part')))
  if(open)return toast('Peça em uso na '+osNo(open)+'. Remova o item da ordem primeiro.')
- if(!confirm('Excluir '+part.name+' ('+part.sku+') do estoque? Saldo atual de '+part.stock+' un. Esta ação não pode ser desfeita.'))return
+ if(!confirm('Excluir '+part.name+' ('+part.sku+') do estoque? Preço '+brl(part.price)+'. Saldo atual de '+part.stock+' un. Esta ação não pode ser desfeita.'))return
  db.products=db.products.filter(p=>p.id!==id)
  save()
  await queue
@@ -70,7 +70,9 @@ function registeredItems(){
  const rows=visible.map(({item,index,source})=>{
   const stock=source==='Estoque'
   const edit=rowAction('Editar',stock?'productForm(db.products['+index+'].id)':'registerItem('+jobs+','+index+')')
-  return jobs?tr(esc(item.name),brl(item.price),edit):tr(esc(item.name),tag(source),stock?esc(item.stock)+' un.':'—',brl(item.price),edit)
+  const remove=rowAction('Remover',stock?'removeProduct(db.products['+index+'].id)':'removeRegisteredItem('+jobs+','+index+')')
+  const actions='<div class="actions">'+edit+remove+'</div>'
+  return jobs?tr(esc(item.name),brl(item.price),actions):tr(esc(item.name),tag(source),stock?esc(item.stock)+' un.':'—',brl(item.price),actions)
  })
  return head(titleOf(page),jobs?'Consulte e edite os serviços disponíveis na ordem de serviço.':'Consulte as peças do estoque e as cadastradas em Auto Peça.',buttons)+panel(jobs?'Lista de serviços':'Lista de peças','',
  '<div class="toolbar">'+searchBox(jobs?'Buscar serviço...':'Buscar peça ou código...')+filters+'</div>'+table(jobs?['Serviço','Preço','Ações']:['Peça','Origem','Estoque','Preço','Ações'],rows))
@@ -86,4 +88,17 @@ function registerItem(job,index){
   if(item)Object.assign(item,values)
   else list.push({...values,...(job?{id:uid()}:{kind:'external'})})
  })
+}
+
+async function removeRegisteredItem(job,index){
+ const list=job?db.jobs:db.externalParts
+ const item=list?.[index]
+ if(!item||conflict)return
+ const source=job?'Serviço':'Auto Peça'
+ if(!confirm('Remover '+item.name+' ('+source+' · '+brl(item.price)+') do cadastro? As ordens já lançadas serão mantidas.'))return
+ list.splice(index,1)
+ save()
+ render()
+ await queue
+ if(!conflict)toast('Cadastro removido.')
 }
