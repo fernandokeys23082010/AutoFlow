@@ -21,3 +21,40 @@
 
 :root{--ink:#111;--green:#111;--line:#dedede;--muted:#555;--surface:#f7f7f7;--lime:#fff;--dark:#080808}
 .access,.sidebar,.studio>.panel-head{background:#090909}.access .mark,.sidebar .mark,.side-link.active{background:white;color:#000}.mark i,.sidebar .mark i{background:#111}.brand-dot,.sidebar .brand small{color:white}.button.app-primary,.tabs4 .on,.stepsOS .current,.button.primary{background:#111;color:#fff;border-color:#111}.button.app-primary:hover,.button.primary:hover{background:#333}.tabs4 .on{opacity:1}.icon-btn,.button.secondary,.input,.search{color:#111;border-color:#ccc}.button.secondary:hover,.icon-btn:hover,#matchesOS button:hover,#matchesOS button:focus-visible{background:#eee!important}.button.danger{color:#111;border:1px dashed #555;background:#eee}.metric-icon,.product-icon,.chip,.notice,.tag{color:#171717;background:#eee}.tag.warn{background:#fff;border:1px solid #777}.tag.out{background:#292929;color:white}.bar-group .bar{background:#151515}.app-main{background:#f6f6f6}.private{background:#eee}.input:focus,.search:focus{outline:2px solid #111;outline-offset:2px}input,select,textarea,button{accent-color:#111}.table-wrap td strong[style]{color:#171717!important}.dialog summary,.link-btn,.text-btn{color:#222}
+
+/* Tons de cinza da interface. A impressão mantém o papel branco. */
+@media screen {
+ :root {
+  --surface:#cdcdcd;
+  --line:#b5b5b5;
+  --panel-gray:#e9e9e9;
+  --mid-gray:#d3d3d3;
+  --deep-gray:#bcbcbc;
+  --muted:#474747;
+ }
+ body,.app-shell,.app-main,.dialog.studio {background-color:var(--surface)}
+ .app-top,.metric,.panel,.dialog:not(.studio),.access form,.aux,
+ .input,.search,.catalog-card,.button.secondary,.icon-btn,
+ .optionsOS button,.tabs4,.tabs4 button,.side-link.active,
+ .home-grid .home-tile,.home-grid .home-new b,#studio #stage,
+ #studio #matchesOS,.studio #matchesOS button,
+ #studio .osfoot .app-primary,body #osPopup,body #osPopup .os-grid button:not([aria-pressed=true]) {
+  background-color:var(--panel-gray)
+ }
+ .input,.search,.icon-btn,.button.secondary,.home-grid .home-tile,#studio #stage {border-color:#b6b6b6}
+ .input::placeholder,.search::placeholder,.empty,.app-top .crumb {color:#555}
+ .tabs4 .on,.tabs4 .on:hover,.os-tools button.selected {background:#111;color:white}
+ .metric-icon,.product-icon,.chip,.notice,.catalog-visual,
+ .tag:not([style]):not(.out),.avatar,.stepsOS button:not(.current),
+ .summary-strip>div,.studio .summary-strip>div:last-child,
+ .private,th,#studio #listed .item-total {background-color:var(--mid-gray)}
+ .studio .summary-strip>div:nth-child(3),#studio #listed .parts-total,
+ #studio #listed .service-total,.button.danger {background-color:var(--deep-gray)}
+ th,.metric-icon,.product-icon,.chip,.notice,.avatar,.tag:not([style]):not(.out) {color:#222}
+ .button.secondary:hover,.icon-btn:hover,.optionsOS button:hover,
+ #studio #matchesOS button:hover,#studio #matchesOS button:focus-visible,
+ #studio .osfoot .app-primary:hover,.home-grid .home-tile:hover {background-color:#c8c8c8!important;color:#111}
+ #studio .osfoot .secondary:hover,.os-tools button.selected:hover {background-color:#333!important;color:white}
+ .studio #studio .osfoot .app-primary {background-color:var(--panel-gray)}
+ .home-grid .home-icon {color:#444}
+}
