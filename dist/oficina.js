@@ -137,6 +137,13 @@ function mechanicsPage(){
  }).filter(Boolean)
  return head('Mecânicos','Cadastre os profissionais disponíveis nas ordens de serviço.',button('+ Novo mecânico','mechanicForm()'))+panel('Lista de mecânicos','', '<div class="toolbar">'+searchBox('Buscar mecânico...')+'</div>'+table(['Nome','Ordens em aberto','Ações'],rows,'Nenhum mecânico encontrado.'))
 }
+function registerWorkshopMechanic(name){
+ const names=mechanicNames()
+ if(!names.some(n=>osNorm(n)===osNorm(name)))names.push(name)
+ db.mechanics=names
+ db.archivedMechanics=(db.archivedMechanics||[]).filter(n=>osNorm(n)!==osNorm(name))
+ for(const r of db.payRules||[])if(osNorm(r.name)===osNorm(name))r.hidden=false
+}
 function mechanicForm(index){
  const names=mechanicNames(),old=names[index]
  editForm(old?'Editar mecânico':'Novo mecânico',field('Nome do mecânico','name',old||'','text','required maxlength="80"'),f=>{
@@ -152,13 +159,13 @@ function mechanicForm(index){
     }
     if(osNorm(o.tech)===osNorm(old))o.tech=f.name
    }
-  }else names.push(f.name)
-  db.mechanics=names
+    db.mechanics=names
+  }else registerWorkshopMechanic(f.name)
  })
 }
 async function removeMechanic(index){
  const names=mechanicNames(),name=names[index]
- if(!name||conflict||!confirm('Remover '+name+' da lista de mecânicos? As ordens existentes serão preservadas.'))return
+ if(!name||conflict||!confirm('Remover '+name+' da lista de mecânicos e da aba de pagamentos dos mecânicos? Os valores pendentes sairão dos totais. As OS e os acertos anteriores serão preservados.'))return
  db.mechanics=names.filter(n=>n!==name)
  ;(db.archivedMechanics??=[]).push(name)
  save();await queue
@@ -485,7 +492,7 @@ function newOrder(id,step=id?2:0){
     if(!key(f.name))return 'Informe o nome.'
     const names=db.mechanics=mechanicNames()
     const existing=names.find(n=>key(n)===key(f.name))
-    if(!existing){names.push(f.name);save()}
+    if(!existing){registerWorkshopMechanic(f.name);save()}
     pickMechanic(existing||f.name)
     $('#osMechanic').innerHTML=mechanicOptions()
    },'Salvar e selecionar'))
