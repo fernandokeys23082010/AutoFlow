@@ -66,7 +66,7 @@ async function loadModels(brand){
  await vehicleRequests.get(code)
 }
 function vehicleFields(c={}){
- return selectField('Marca','brand',[],'')+field('Placa','plate',c.plate,'text','required maxlength="10"')+selectField('Carro / modelo','model',[],'')+'<small class="subtle" data-car-note hidden role="status"></small>'
+ return selectField('Marca','brand',[],'')+selectField('Carro / modelo','model',[],'')+field('Placa','plate',c.plate,'text','required maxlength="10"')+'<small class="subtle" data-car-note hidden role="status"></small>'
 }
 function validVehicle(f){
  return !!f.brand&&!!f.model&&vehicleCatalog.get(f.brand)?.has(f.model)
