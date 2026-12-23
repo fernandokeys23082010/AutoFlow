@@ -135,3 +135,11 @@
  .panel svg [fill="#13927c"]{fill:#51c9b3}
  .panel div[style*="border-left"][style*="#13927c"]{border-left-color:#51c9b3!important}
 }
+@media screen {
+ .metric.restock-card{appearance:none;text-align:left;font:inherit;color:inherit;cursor:pointer;width:100%}
+ @media(prefers-reduced-motion:no-preference){.metric.restock-card{transition:box-shadow .2s ease,border-color .2s ease}}
+ .metric.restock-card:is(:hover,:focus-visible){border-color:#a5aebd;box-shadow:0 0 16px #d7e4ff24,inset 0 0 18px #ecf3ff0b,0 10px 24px -8px #0009}
+ .table-wrap .tag.stock-zero:not([style]){background:#421f26;color:#ff979e;border:1px solid #963d49}
+ .table-wrap .tag.stock-low:not([style]){background:#393115;color:#ffe275;border:1px solid #8b7528}
+ .table-wrap .tag.stock-ready:not([style]){background:#14372a;color:#79e7ac;border:1px solid #297452}
+}
