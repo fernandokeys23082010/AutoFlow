@@ -379,6 +379,11 @@ function finish(o,deliver){
  o.done=true;o.delivered=deliver;o.end=today();o.closed=new Date().toLocaleString('pt-BR');return true
 }
 const localClock=()=>today()+'T'+new Date().toTimeString().slice(0,5)
+function orderInfoBlocks(o,v){
+ const opening=o.date?dateBR(o.date)+' '+(o.opened?.slice(11,16)||''):''
+ const closing=o.closed||(o.end?dateBR(o.end):'')
+ return [['Número da OS',o.no?osNo(o):'Nova OS'],['Cliente',o.client?.name],['Celular',o.client?.phone],['Veículo',v?carLabel(v):''],['Data / hora de abertura',opening],['Data / hora de fechamento',closing]].map(([label,value])=>`<div><span>${label}</span><b>${esc(value||'—')}</b></div>`).join('')
+}
 function newOrder(id,step=id?2:0){
  const prior=find(db.orders,id)
  if(prior?.done||prior?.cancelled)return viewOrder(id)
@@ -392,6 +397,12 @@ function newOrder(id,step=id?2:0){
  #studio{display:flex;flex-direction:column;flex:1 0 auto}
  #studio>*{flex-shrink:0}
  #lineform [hidden]{display:none!important}
+ #studio .barinfo{display:grid;grid-template-columns:.7fr 1.5fr 1fr 1.4fr 1.1fr 1.1fr;gap:10px;padding:14px 0}
+ #studio .barinfo>div{background:var(--graphite);border:1px solid var(--line);border-radius:10px;padding:11px 13px;min-width:0;height:100%;box-shadow:0 3px 9px #0002}
+ #studio .barinfo span{display:block;font-size:12px;color:var(--muted);margin-bottom:5px}
+ #studio .barinfo b{display:block;font-size:14px;color:var(--ink);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+ @media(max-width:1200px){#studio .barinfo{grid-template-columns:repeat(3,1fr)}}
+ @media(max-width:650px){#studio .barinfo{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}#studio .barinfo>div{padding:8px}}
  #supplierBox{min-width:0}
  #supplierBox button{margin-top:6px}
  #studio>#stage{flex-grow:1}
@@ -437,7 +448,7 @@ function newOrder(id,step=id?2:0){
  function draw(s=step){
   step=s;const c=o.client,v=o.cars[index]
   root.innerHTML=`<nav class="tabs4">${rows(labels,(l,i)=>'<button class="'+(i===s?'on':'')+'" '+((i===1&&!c||i>1&&!v)?'disabled':'')+'>'+l+'</button>')}</nav>
-   <div class="barinfo"><b>${esc(c?.name||'Nova ordem de serviço')}</b><span>${esc(c?.phone||'')}</span><span>Abertura · ${dateBR(o.date)} ${esc(o.opened?.slice(11)||'')}</span><span>${esc(v?carLabel(v):'')}</span></div>
+   <div class="barinfo">${orderInfoBlocks(o,v)}</div>
    <div id="stage"></div>
    <div class="osfoot"><div>Total da OS <strong id="grand"></strong></div><div class="actions">${act('Imprimir','print')+act('Opções','options')+act('WhatsApp','share')+act('Salvar OS','save','app-primary')}</div></div>`
   root.querySelectorAll('.tabs4 button').forEach((b,i)=>b.onclick=()=>draw(i))
@@ -446,7 +457,7 @@ function newOrder(id,step=id?2:0){
    stage.innerHTML=`<h3>Identificação do cliente</h3><div class="fields">${field('Número da OS','number',o.no,'text','readonly')+field('Data e hora de abertura','opened',o.opened||o.date+'T08:00','datetime-local','required')}<div style="min-width:0"><label class="form-label" for="lookup">Pesquisar cliente</label><input type="search" class="input" id="lookup" autocomplete="off" placeholder="Nome, documento ou telefone" aria-controls="matchesOS"><div id="matchesOS"></div></div></div>
    <style>.fields:has(#lookup){align-items:start;margin-bottom:14px}#matchesOS .optionsOS{margin:4px 0 0;max-height:176px;gap:0;border:1px solid var(--line);border-radius:8px;background:white;font-size:14px}#matchesOS button{border:0;border-radius:0;min-height:34px;padding:6px 10px;font-size:14px;line-height:1.35;align-items:center;overflow-wrap:anywhere}#matchesOS button+button{border-top:1px solid var(--line)}#matchesOS button:hover,#matchesOS button:focus-visible{background:#eaf5ec}#matchesOS button b{font-weight:600}@media(pointer:coarse){#matchesOS button{min-height:42px}}</style>${act('+ Novo cliente','newclient')}${c?'<div class="notice">'+[c.name,c.doc,c.email,c.phone,c.whatsapp].filter(Boolean).map(esc).join(' · ')+'</div>':''}
    <div class="toolbar">${selectField('Local do serviço','local',[['Interno','Interno'],['Externo','Externo']],o.local||'Interno')}${c?act('Continuar para veículos','next','app-primary'):''}</div>`
-   stage.querySelector('[name=opened]').oninput=e=>{o.opened=e.target.value;o.date=o.opened.slice(0,10);dirty=true}
+   stage.querySelector('[name=opened]').oninput=e=>{o.opened=e.target.value;o.date=o.opened.slice(0,10);root.querySelector('.barinfo').innerHTML=orderInfoBlocks(o,v);dirty=true}
    stage.querySelector('[name=local]').onchange=e=>{o.local=e.target.value;dirty=true}
    function choose(x){if(o.cars.length&&x.id!==c?.id)return toast('Remova os veículos antes de trocar o cliente.');o.client={...x};dirty=true;draw(1)}
    const norm=x=>String(x||'').normalize('NFD').toLowerCase().replace(/[^a-z0-9]/g,'')
@@ -812,12 +823,34 @@ function a4Note(o,title,qr=''){
 }
 
 function printMenu(o){
- const markup=selectField('Documento','title',[['os','Ordem de serviço'],['quote','Orçamento']],'os')+selectField('Papel','size',[['A4','A4'],['duas','A4 · duas vias'],['58','Térmica 58 mm'],['80','Térmica 80 mm']],'A4')
+ const choice=(group,value,label,checked=false)=>`<label><input type="radio" name="${group}" value="${value}" ${checked?'checked':''}><span>${label}</span></label>`
+ const markup=selectField('Documento','title',[['os','Ordem de serviço'],['quote','Orçamento']],'os')+`
+ <style>
+ .dialog:has(#paperChoice){max-width:720px}
+ .printBlocks{border:0;min-width:0;padding:0;margin:20px 0 10px}
+ .printBlocks legend{font-size:15px;font-weight:600;margin-bottom:10px}
+ .printBlocks>div{display:flex;gap:5px;padding:5px;border:1px solid var(--line);border-radius:12px;background:#101114}
+ .printBlocks label{flex:1;display:flex;position:relative;cursor:pointer}
+ .printBlocks label:first-child{flex:1.25}
+ .printBlocks input{position:absolute;opacity:0;width:1px;height:1px}
+ .printBlocks span{display:grid;place-items:center;text-align:center;flex:1;border-radius:8px;padding:12px 8px;font-size:14px;font-weight:600;color:#d6dae2;background:#23252a}
+ .printBlocks input:checked+span{background:var(--metal);color:#11151c;box-shadow:0 2px 9px #0005}
+ .printBlocks input:focus-visible+span{outline:2px solid white;outline-offset:2px}
+ .printBlocks input:not(:checked)+span:hover{background:#363a41}
+ @media(max-width:550px){#paperChoice>div{flex-direction:column}.dialog:has(#paperChoice) .modal-actions{flex-wrap:wrap}}
+ </style>
+ <fieldset class="printBlocks" id="paperChoice"><legend>Qual tamanho de impressão você deseja?</legend><div>
+ ${choice('size','thermal','Impressora térmica 58 / 80 mm')}${choice('size','A4','Impressora tamanho A4',true)}${choice('size','duas','A4 – 2 vias')}
+ </div></fieldset>
+ <fieldset class="printBlocks" id="rollChoice" hidden><legend>Largura do papel térmico</legend><div>${choice('rollWidth','58','58 mm')}${choice('rollWidth','80','80 mm',true)}</div></fieldset>
+ <small class="subtle">O formato escolhido também vale para os identificadores, um por veículo.</small>`
  modal('Impressão',markup+'<div class="modal-actions"><button class="button secondary" id="labels">Imprimir identificadores</button><button class="button app-primary" id="printNow">Imprimir</button></div>')
+ const format=()=>$('#paperChoice input:checked').value
+ $('#paperChoice').onchange=()=>{$('#rollChoice').hidden=format()!=='thermal'}
  async function run(labels){
   const btn=$('#printNow')
   if(btn.disabled)return
-  const size=$('[name=size]').value,title=$('[name=title]').value==='quote'?'Orçamento':'Ordem de serviço'
+  const size=format()==='thermal'?$('#rollChoice input:checked').value:format(),title=$('[name=title]').value==='quote'?'Orçamento':'Ordem de serviço'
   const thermal=['58','80'].includes(size),full=!labels&&size==='A4'
   btn.disabled=true
   let output
