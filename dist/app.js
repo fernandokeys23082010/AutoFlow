@@ -223,11 +223,11 @@ function workshopHome(){
  .home-grid time{font-size:14px;color:#50677b;text-transform:capitalize}
  .home-grid button{font:inherit;cursor:pointer;text-align:left;border-radius:20px;padding:clamp(22px,2.4vw,34px);transition:box-shadow .2s,transform .2s,border-color .2s}
  .home-grid button:focus-visible{outline:3px solid #078378;outline-offset:4px}
- .home-grid .home-new{background:radial-gradient(ellipse at 81% 110%,#147778,transparent 39%),linear-gradient(112deg,#0d1c32,#123751);color:white;display:flex;align-items:center;gap:20px;min-height:178px;border:none;overflow:hidden;position:relative;box-shadow:0 12px 26px -10px #102f5080}
- .home-new:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#abfaff15 1px,transparent 1px),linear-gradient(90deg,#abfaff15 1px,transparent 1px);background-size:26px 26px;mask-image:linear-gradient(90deg,transparent 35%,black)}
- .home-grid .home-new b{background:#64edce;color:#103544;font:34px/54px Arial;border-radius:16px;width:54px;text-align:center;flex:none;box-shadow:0 4px 24px #35ffd332}
+ .home-grid .home-new{background:radial-gradient(ellipse at 81% 110%,#bd8625,transparent 39%),linear-gradient(112deg,#211a11,#78541d);color:white;display:flex;align-items:center;gap:20px;min-height:178px;border:none;overflow:hidden;position:relative;box-shadow:0 12px 26px -10px #61441466}
+ .home-new:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#ffde9319 1px,transparent 1px),linear-gradient(90deg,#ffde9319 1px,transparent 1px);background-size:26px 26px;mask-image:linear-gradient(90deg,transparent 35%,black)}
+ .home-grid .home-new b{background:#ffd577;color:#30200b;font:34px/54px Arial;border-radius:16px;width:54px;text-align:center;flex:none;box-shadow:0 4px 24px #ffc04844}
  .home-new strong{font-size:clamp(21px,2vw,29px);letter-spacing:-.025em;line-height:1.25;max-width:51%}
- .home-new svg{position:absolute;right:4%;width:35%;max-height:80%;color:#93eae4;filter:drop-shadow(0 0 7px #5ef3dd45)}
+ .home-new svg{position:absolute;right:4%;width:35%;max-height:80%;color:#ffdf93;filter:drop-shadow(0 0 7px #ffc04855)}
  .home-grid .home-tile{--accent:#275fc6;--wash:#eaf2ff;background:#fff;color:#152a41;border:1px solid #dee7ee;display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;box-shadow:0 2px 4px #17344a05,0 9px 22px -10px #21395b20}
  .home-tile:nth-of-type(3){--accent:#07796e;--wash:#dcf7f0}
  .home-tile:nth-of-type(4){--accent:#a3560c;--wash:#fff2d9}
@@ -243,9 +243,22 @@ function workshopHome(){
  @media(prefers-reduced-motion:reduce){.home-grid button{transition:none;transform:none!important}}
  </style><div class="home-grid"><div class="home-heading"><h1>${esc(db.name)}</h1><time>${new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"})}</time></div>
  <button class="home-new" onclick="newOrder()"><b aria-hidden="true">+</b><strong>Criar nova ordem de serviço</strong>
- <svg viewBox="0 0 360 128" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
- <path id="autoHalf" d="M180 8Q110 8 95 14L69 49 46 43Q26 43 35 53L57 58 45 72 44 105Q45 114 56 114H180M56 114v7h37v-7M180 16L104 19 80 50 180 48M57 67l58 9 10 10-57-5zM180 74h-48l12 31h36M85 57l45 10h50M62 104h44l-5-11H62z"/>
- <use href="#autoHalf" transform="translate(360 0) scale(-1 1)"/><path d="M150 84h60m-57 9h54" stroke="#7ac4d2"/><path d="M61 70l53 8 6 5M299 70l-53 8-6 5" stroke="#dbfffa" stroke-width="4" style="filter:drop-shadow(0 0 5px #54ffdf)"/></svg></button>
+ <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 150" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+ <defs><pattern id="lancerMesh" width="6" height="4" patternUnits="userSpaceOnUse"><path d="M0 2L3 0 6 2 3 4Z" stroke="#93713c" stroke-width=".6"/></pattern></defs>
+ <g id="lancerSide">
+ <path d="M180 8Q123 8 99 13L67 52 55 47Q39 43 31 49L34 57 58 61 48 74 46 126 51 133 103 136H180" fill="#271e10" fill-opacity=".7"/>
+ <path d="M180 15L105 19 78 53 180 50M60 61L78 53M51 133V143H90V136M55 125L92 127 109 119M87 58L124 72H180M114 53L141 65H180"/>
+ <path d="M58 69L110 78 118 92 68 88Z" fill="#120f0b"/>
+ <circle cx="98" cy="85" r="5"/><circle cx="82" cy="83" r="4"/>
+ <path d="M61 71L109 79 114 85" stroke="#fff6cf" stroke-width="3" style="filter:drop-shadow(0 0 3px #ffcb4c)"/>
+ <path d="M58 100L103 102 94 119 57 120Z" fill="#21190d"/><circle cx="73" cy="110" r="6"/><circle cx="73" cy="110" r="2.5" fill="#fff4ca"/>
+ <path d="M132 56L155 55 160 61 140 61Z" fill="#171007" stroke-width="1"/>
+ </g><use href="#lancerSide" transform="translate(360 0) scale(-1 1)"/>
+ <path d="M123 77H237L255 128H105Z" fill="#19130b" stroke-width="3"/>
+ <path d="M127 80H233L249 124H111Z" fill="url(#lancerMesh)" stroke="none"/>
+ <path d="M118 96H242L246 108H114Z" fill="#19130b" stroke="#a77c37" stroke-width="1"/>
+ <path d="M180 80l4 7-4 7-4-7zM180 94h-8l-4 7h8zM180 94h8l4 7h-8z" fill="#fff0be" stroke="none"/>
+ </svg></button>
  ${tile('clientes',db.customers.length,db.customers.length===1?'cliente cadastrado':'clientes cadastrados')}
  ${tile('carros',db.cars.length,db.cars.length===1?'veículo cadastrado':'veículos cadastrados')}
  ${tile('produtos',db.products.length,db.products.length===1?'peça cadastrada':'peças cadastradas')}
