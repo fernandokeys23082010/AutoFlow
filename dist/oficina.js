@@ -171,9 +171,9 @@ async function removeMechanic(index){
  save();await queue
  if(!conflict){render();toast('Mecânico removido.')}
 }
-function carsPage(){return head('Veículos','Consulte o histórico por placa ou proprietário.',button('+ Novo veículo','carForm()'))+panel('Veículos cadastrados','',searchBox('Buscar placa, modelo ou cliente...')+table(['Placa','Marca e modelo','Ano','Cliente','Ordens',''],db.cars.filter(c=>matches(c.plate,c.model,owner(c.customer))).map(c=>tr(esc(c.plate),esc([c.brand,c.model].filter(Boolean).join(' ')),esc(c.year),esc(owner(c.customer)),periodRows(db.orders).filter(o=>(o.cars||[o.car]).some(v=>v.id===c.id)).length,rowAction('Editar',"carForm('"+c.id+"')")+' '+rowAction('Histórico',"historyCar('"+c.id+"')")))))}
+function carsPage(){return head('Veículos','Consulte o histórico por placa ou proprietário.',button('+ Novo veículo','carForm()'))+panel('Veículos cadastrados','',searchBox('Buscar placa, modelo ou cliente...')+table(['Placa','Marca e modelo','Ano','Cliente','Ordens',''],db.cars.filter(c=>matches(c.plate,c.brand,c.model,owner(c.customer))).map(c=>tr(esc(c.plate),esc([c.brand,c.model].filter(Boolean).join(' ')),esc(c.year),esc(owner(c.customer)),periodRows(db.orders).filter(o=>(o.cars||[o.car]).some(v=>v.id===c.id)).length,rowAction('Editar',"carForm('"+c.id+"')")+' '+rowAction('Histórico',"historyCar('"+c.id+"')")))))}
 function historyCar(id){modal('Histórico do veículo',orderTable(periodRows(db.orders).filter(o=>(o.cars||[o.car]).some(v=>v.id===id))))}
-function carForm(id,customer){if(!db.customers.length)return customerForm();let c=find(db.cars,id)||{};editForm(id?'Editar veículo':'Novo veículo',selectField('Cliente','customer',db.customers.map(x=>[x.id,x.name]),c.customer||customer)+field('Placa','plate',c.plate,'text','required maxlength="10"')+field('Marca','brand',c.brand)+field('Carro / modelo','model',c.model,'text','required')+field('Cor','color',c.color),f=>{f.plate=clean(f.plate);if(!f.model||!f.plate||db.cars.some(v=>v.plate===f.plate&&v.id!==id)){toast('Confira o modelo e a placa. A placa deve ser única.');return false}if(id)Object.assign(c,f);else db.cars.push({...f,id:uid()})})}
+function carForm(id,customer){if(!db.customers.length)return customerForm();let c=find(db.cars,id)||{};editForm(id?'Editar veículo':'Novo veículo',selectField('Cliente','customer',db.customers.map(x=>[x.id,x.name]),c.customer||customer)+vehicleFields(c)+field('Cor','color',c.color),f=>{f.plate=clean(f.plate);if(!validVehicle(f)) {toast("Selecione um modelo da marca escolhida.");return false}if(!f.plate||db.cars.some(v=>v.plate===f.plate&&v.id!==id)){toast('Confira o modelo e a placa. A placa deve ser única.');return false}if(id)Object.assign(c,f);else db.cars.push({...f,id:uid()})});bindVehicles($('.dialog form'))(c)}
 let osCriteria={client:'',vehicle:'',mechanic:''},osDays=new Set()
 const osNorm=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
 function osMatches(o,range=periodRange()){
@@ -509,14 +509,16 @@ function newOrder(id,step=id?2:0,quote=false){
   if(s===1){
    const garage=db.cars.filter(x=>x.customer===c.id)
    stage.innerHTML=`<div class="split"><form id="caradd"><h3>Veículo do cliente</h3>${selectField('Cadastro','registered',[['new','Novo veículo'],...garage.map(x=>[x.id,carLabel(x)])],'new')}
-    <div class="form-grid">${field('Placa','plate','','text','required maxlength="10"')+field('Carro / modelo','model','','text','required')+field('Marca','brand','','text','required')+field('Cor','color','','text','required')+field('KM atual (opcional)','km','','number','min="0"')}</div>
+    <div class="form-grid">${vehicleFields()+field('Cor','color','','text','required')+field('KM atual (opcional)','km','','number','min="0"')}</div>
     <details><summary>Campos personalizados</summary>${area('custom','Informações adicionais do veículo','')}</details><label><input type="checkbox" name="remember" disabled autocomplete="off"> Salvar no cadastro do cliente</label>
-    <div class="modal-actions"><button class="button app-primary">Adicionar à OS</button></div></form>
-    <div><h3>${quote?'Veículos do orçamento':'Veículos da ordem'}</h3>${table(['Placa','Modelo','Marca',''],o.cars.map((x,i)=>tr(esc(x.plate),esc(x.model),esc(x.brand),act('Remover','remove'+i))))}${v?act('Serviços e produtos','next','app-primary'):''}</div></div>`
+    <div class="modal-actions"><button class="button app-primary">${quote?'Adicionar ao orçamento':'Adicionar à OS'}</button></div></form>
+    <div><h3>${quote?'Veículos do orçamento':'Veículos da ordem'}</h3>${table(['Marca','Modelo','Placa',''],o.cars.map((x,i)=>tr(esc(x.brand),esc(x.model),esc(x.plate),act('Remover','remove'+i))))}${v?act('Serviços e produtos','next','app-primary'):''}</div></div>`
    const car=$('#caradd')
-   car.elements.registered.onchange=e=>{const x=find(garage,e.target.value)||{};for(let k of ['plate','model','brand','color','km','custom'])car.elements[k].value=x[k]??''}
+   const fillVehicle=bindVehicles(car);fillVehicle()
+   car.elements.registered.onchange=e=>{const x=find(garage,e.target.value)||{};fillVehicle(x);for(let k of ['plate','color','km','custom'])car.elements[k].value=x[k]??''}
    car.onsubmit=e=>{e.preventDefault();let {registered,remember,...f}=val(car);f.plate=clean(f.plate)
-    if(!f.plate||!f.model||!f.brand||!f.color||o.cars.some(x=>x.plate===f.plate)||db.cars.some(x=>x.plate===f.plate&&x.id!==registered))return toast('Confira os campos e se a placa já está cadastrada.')
+    if(!validVehicle(f))return toast("Selecione um modelo da marca escolhida.")
+    if(!f.plate||!f.color||o.cars.some(x=>x.plate===f.plate)||db.cars.some(x=>x.plate===f.plate&&x.id!==registered))return toast('Confira os campos e se a placa já está cadastrada.')
     f.id=registered==='new'?uid():registered;f.customer=c.id
     o.cars.push(f);index=o.cars.length-1;dirty=true;draw(2)}
    o.cars.forEach((x,i)=>bind('remove'+i,()=>{if(o.items.some(l=>l.vehicle===x.id))return toast('Remova primeiro os itens deste carro.');o.cars.splice(i,1);index=0;dirty=true;draw()}))
