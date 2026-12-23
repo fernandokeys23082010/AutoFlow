@@ -626,6 +626,7 @@ function newOrder(id,step=id?2:0,quote=false){
    const input=a.lookupItem,ext=()=>a.kind.value==='external',supplied=()=>a.kind.value==='customer'
 
    function externalCatalog(){
+    ensureGenericParts()
     // Preços de lançamentos antigos nunca substituem o preço do cadastro.
     const byName=new Map()
     for(const item of [...db.products,...(db.externalParts||[])]){
@@ -639,15 +640,15 @@ function newOrder(id,step=id?2:0,quote=false){
    const wrapper=document.createElement('div'),label=input.closest('label')
    label.before(wrapper);wrapper.append(label,options)
    function chooseExternal(x){
-    input.value=x.name;a.price.value=supplied()?0:x.price;options.hidden=true;preview()
+    input.value=x.name;a.price.value=supplied()?0:(x.price??'');options.hidden=true;preview()
    }
    function suggest(){
     options.replaceChildren();options.hidden=true
     const q=key(input.value)
     if(!q)return
-    for(const x of (ext()||supplied()?externalCatalog():catalog).filter(x=>key(x.name).includes(q)||key(x.sku).includes(q))){
+    for(const x of (ext()||supplied()?externalCatalog():catalog).filter(x=>key(x.name).includes(q)||key(x.sku).includes(q)||(partKey(q)&&partKey(x.name).includes(partKey(q))))){
      const b=document.createElement('button');b.type='button';b.style.padding='8px'
-     b.textContent=supplied()?x.name:x.name+' · '+brl(x.price)
+     b.textContent=supplied()||x.price==null?x.name:x.name+' · '+brl(x.price)
      b.onclick=()=>ext()||supplied()?chooseExternal(x):chooseItem(x);options.append(b)
     }
     options.hidden=!options.childElementCount
