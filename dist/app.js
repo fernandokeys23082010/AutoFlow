@@ -29,14 +29,65 @@ function openApp(p='inicio'){if(!nav.some(n=>n[0]===p))p='inicio';location.hash=
 function showApp(p){page=p;query='';filter='todos';$('#landing').hidden=true;$('#app').hidden=false;render();window.scrollTo(0,0)}
 function home(){location.hash='inicio';$('#app').hidden=true;$('#landing').hidden=false;window.scrollTo(0,0)}
 window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#app/')){const p=location.hash.slice(5);if(nav.some(n=>n[0]===p)&&($('#app').hidden||p!==page))showApp(p)}else if(!$('#app').hidden){openApp()}});
-function render(){if(connected&&!sessionToken)return;const content=({inicio:workshopHome,pecas:registeredItems,servicos:registeredItems,pagamentos:payments,'pagamento-mecanicos':mechanicPayments,ordens:ordersPage,carros:carsPage,mecanicos:mechanicsPage,dashboard:dashboard,pdv:pdv,vendas:salesPage,produtos:products,financeiro:finance,clientes:customers,relatorios:reports,catalogo:catalog,configuracoes:settings}[page]||dashboard)();$('#app').innerHTML='<div class="app-shell"><aside class="sidebar" id="sidebar"><a class="brand" href="#app/inicio" onclick="openApp()"><span class="mark"><i></i><i></i><i></i></span><span>GarageOS<span class="brand-dot">.</span><small>OFICINA</small></span></a><div class="workspace"><div id="sidebarLogo" style="flex:none">'+workshopLogo(true)+'</div><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(db.name)+'</strong><small>Oficina mecânica</small></div></div><div class="nav-label">GESTÃO COMERCIAL</div>'+nav.map(n=>'<button class="side-link '+(page===n[0]?'active':'')+'" onclick="openApp(\''+n[0]+'\')">'+menuIcon(n[0])+''+n[2]+'</button>').join('')+'</aside><div class="app-main"><header class="app-top"><div><button class="mobile-side-toggle" aria-label="Menu" onclick="document.querySelector(\'.sidebar\').classList.toggle(\'open\')">☰</button><span class="crumb">Gestão / '+titleOf(page)+'</span></div><div class="app-top-right">'+workshopLogo()+'</div></header><main class="app-content">'+content+'</main></div></div>'}
+function render(){if(connected&&!sessionToken)return;const content=({inicio:workshopHome,pecas:registeredItems,servicos:registeredItems,pagamentos:payments,'pagamento-mecanicos':mechanicPayments,ordens:ordersPage,carros:carsPage,mecanicos:mechanicsPage,dashboard:dashboard,pdv:pdv,vendas:salesPage,produtos:products,financeiro:finance,clientes:customers,relatorios:reports,catalogo:catalog,configuracoes:settings}[page]||dashboard)();$('#app').innerHTML='<div class="app-shell"><aside class="sidebar" id="sidebar"><a class="brand" href="#app/inicio" onclick="openApp()"><span class="mark"><i></i><i></i><i></i></span><span>GarageOS<span class="brand-dot">.</span><small>OFICINA</small></span></a><div class="workspace"><div id="sidebarLogo" style="flex:none">'+workshopLogo(true)+'</div><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(db.name)+'</strong><small>Oficina mecânica</small></div></div><div class="nav-label">GESTÃO COMERCIAL</div>'+nav.map(n=>'<button class="side-link '+(page===n[0]?'active':'')+'" onclick="openApp(\''+n[0]+'\')">'+menuIcon(n[0])+''+n[2]+'</button>').join('')+'</aside><div class="app-main"><header class="app-top"><div><button class="mobile-side-toggle" aria-label="Menu" onclick="document.querySelector(\'.sidebar\').classList.toggle(\'open\')">☰</button><span class="crumb">Gestão / '+titleOf(page)+'</span></div><div class="app-top-right">'+workshopLogo()+'</div></header><main class="app-content">'+periodNotice()+content+'</main></div></div>'}
 const head=(t,sub,btn='')=>'<div class="page-head"><div><h1>'+t+'</h1><p>'+sub+'</p></div>'+btn+'</div>', button=(t,action,cls='app-primary')=>'<button class="button '+cls+'" onclick="'+action+'">'+t+'</button>', metric=(t,v,n,ic)=>'<div class="metric"><div class="metric-top"><span>'+t+'</span><span class="metric-icon">'+ic+'</span></div><strong>'+v+'</strong><small>'+n+'</small></div>', panel=(title,sub,body,extra='')=>'<section class="panel"><div class="panel-head"><div><h3>'+title+'</h3>'+(sub?'<p>'+sub+'</p>':'')+'</div>'+extra+'</div>'+body+'</section>', table=(headers,rows,empty='Nenhum registro encontrado.')=>'<div class="table-wrap"><table><thead><tr>'+headers.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.join(''):'<tr><td class="empty" colspan="'+headers.length+'">'+empty+'</td></tr>')+'</tbody></table></div>', tr=(...cells)=>'<tr>'+cells.map(c=>'<td>'+c+'</td>').join('')+'</tr>', tag=(text,cls='')=>'<span class="tag '+cls+'">'+text+'</span>', rowAction=(text,action)=>'<button class="icon-btn" onclick="'+action+'">'+text+'</button>';
-function totalSales(){return db.sales.reduce((s,v)=>s+v.total,0)}
+const periodDays=['Domingo','Segunda-feira','Terça-feira','Quarta-feira','Quinta-feira','Sexta-feira','Sábado']
+function dayOffset(iso,n){
+ const d=new Date(iso+'T12:00:00')
+ d.setDate(d.getDate()+n)
+ return d.toLocaleDateString('sv-SE')
+}
+function periodRange(rule=db.datePeriod||{},now=today()){
+ const d=new Date(now+'T12:00:00'),month=now.slice(0,8)
+ const end=dayOffset(month+'01',new Date(d.getFullYear(),d.getMonth()+1,0).getDate()-1)
+ if(rule.mode==='month')return {from:month+'01',to:end}
+ if(rule.mode==='half')return d.getDate()<=15?{from:month+'01',to:month+'15'}:{from:month+'16',to:end}
+ if(rule.mode==='week'){
+  const from=dayOffset(now,-((d.getDay()-Number(rule.start)+7)%7))
+  return {from,to:dayOffset(from,(Number(rule.end)-Number(rule.start)+7)%7)}
+ }
+ return {}
+}
+function periodLabel(range=periodRange()){
+ return range.from?dateBR(range.from)+' a '+dateBR(range.to):'Todas as datas'
+}
+function inRange(date,r){
+ return (!r.from||date>=r.from)&&(!r.to||date<=r.to)
+}
+function periodRows(rows,r=periodRange()){return r.from||r.to?rows.filter(t=>inRange(t.date,r)):rows}
+function dateControl(){
+ const text='Delimitante padrão de data'
+ modal(text,'<form id="periodForm">'+selectField('Período','mode',[['all','Todas as datas'],['week','Dias da semana'],['half','15 dias · quinzena atual'],['month','Mês atual']],db.datePeriod?.mode||'all')+'<div id="weekFields" class="form-grid" style="margin-top:16px">'+['start','end'].map((k,i)=>selectField(i?'Até':'De',k,periodDays.map((v,j)=>[String(j),v]),String(db.datePeriod?.[k]??(i?5:1)))).join('')+'</div><p class="subtle" id="periodPreview" aria-live="polite"></p>'+formActions('Salvar período')+'</form>')
+ const form=$('#periodForm'),read=()=>Object.fromEntries(new FormData(form))
+ function preview(){
+  const rule=read()
+  $('#weekFields').hidden=rule.mode!=='week'
+  $('#periodPreview').textContent=({week:'Intervalo semanal mais recente. ',half:'Do dia 1 ao 15 ou do dia 16 ao fim do mês. ',month:'Mês completo. '}[rule.mode]||'')+periodLabel(periodRange(rule))
+ }
+ form.onchange=preview;preview()
+ form.onsubmit=async e=>{
+  e.preventDefault()
+  if(conflict||form.inert)return
+  db.datePeriod=read()
+  osDays.clear();wageFilter.from=wageFilter.to=''
+  form.inert=true;save();await queue
+  if(!conflict){closeModal();render();toast('Período padrão salvo.')}
+ }
+}
+function periodNotice(){
+ if(!['inicio','ordens','pagamentos','pagamento-mecanicos','financeiro','vendas','relatorios','carros','mecanicos'].includes(page))return ''
+ if(page==='ordens'&&osDays.size)return ''
+ if(page==='pagamento-mecanicos'&&(wageFilter.from||wageFilter.to))return ''
+ const range=periodRange()
+ if(!range.from)return ''
+ return '<div class="toolbar" style="margin-bottom:16px"><span class="subtle">Período · '+periodLabel(range)+'</span>'+rowAction('Alterar período padrão','dateControl()')+'</div>'
+}
+function totalSales(){return periodRows(db.sales).reduce((s,v)=>s+v.total,0)}
 function cash(){return totalSales()+db.transactions.reduce((s,t)=>s+(t.type==='entrada'?t.value:-t.value),0)}
 function low(){return db.products.filter(p=>p.stock<=p.min)}
 function salesRows(list){return list.map(s=>tr('#'+esc(s.id.slice(-5).toUpperCase()),dateBR(s.date),esc(s.client),esc(s.method),brl(s.total),tag('Concluída'),rowAction('Ver','saleDetail(\''+s.id+'\')')))}
-function chart(){let vals=[];for(let i=6;i>=0;i--){let d=new Date();d.setDate(d.getDate()-i);let iso=d.toISOString().slice(0,10);vals.push({label:d.toLocaleDateString('pt-BR',{weekday:'short'}),value:db.sales.filter(s=>s.date===iso).reduce((x,s)=>x+s.total,0)})}let max=Math.max(...vals.map(v=>v.value),1);return '<div class="app-chart-wrap"><div class="app-chart">'+vals.map(v=>'<div class="bar-group" title="'+brl(v.value)+'"><div class="bar" style="height:'+Math.max(2,v.value/max*100)+'%"></div><span>'+esc(v.label)+'</span></div>').join('')+'</div></div>'}
-function dashboard(){return head('Visão geral','Acompanhe a saúde do seu negócio.',button('+ Nova venda',"openApp('pdv')"))+'<div class="notice">Você está no ambiente de demonstração. Os dados são armazenados neste navegador.</div><div class="metrics">'+metric('Total em vendas',brl(totalSales()),db.sales.length+' vendas registradas','▦')+metric('Saldo em caixa',brl(cash()),'Entradas menos saídas','$')+metric('Produtos em estoque',db.products.reduce((s,p)=>s+p.stock,0),'Unidades disponíveis','◈')+metric('Estoque baixo',low().length,'Produtos para repor','!')+'</div><div class="dashboard-grid">'+panel('Desempenho de vendas','Últimos 7 dias',chart())+panel('Atenção ao estoque','Produtos próximos do mínimo',low().length?low().map(p=>'<div class="top-product"><span class="product-icon">◈</span><div><strong>'+esc(p.name)+'</strong><small>Mínimo: '+p.min+' un.</small></div><span class="right">'+tag(p.stock+' un.','warn')+'</span></div>').join(''):'<p class="subtle">Estoque em dia.</p>',rowAction('Ver estoque',"openApp('produtos')"))+'</div>'+panel('Vendas recentes','Últimos registros de vendas',table(['Venda','Data','Cliente','Pagamento','Total','Status',''],salesRows(db.sales.slice(0,5))),rowAction('Ver todas',"openApp('vendas')"))}
+function chart(){let vals=[],r=periodRange(),end=r.to||today();for(let iso=r.from||dayOffset(end,-6);iso<=end;iso=dayOffset(iso,1)){vals.push({label:dateBR(iso).slice(0,5),value:db.sales.filter(s=>s.date===iso).reduce((x,s)=>x+s.total,0)})}let max=Math.max(...vals.map(v=>v.value),1);return '<div class="app-chart-wrap" style="overflow:auto"><div class="app-chart" style="min-width:'+vals.length*54+'px">'+vals.map(v=>'<div class="bar-group" title="'+brl(v.value)+'"><div class="bar" style="height:'+Math.max(2,v.value/max*100)+'%"></div><span>'+esc(v.label)+'</span></div>').join('')+'</div></div>'}
+function dashboard(){return head('Visão geral','Acompanhe a saúde do seu negócio.',button('+ Nova venda',"openApp('pdv')"))+'<div class="notice">Você está no ambiente de demonstração. Os dados são armazenados neste navegador.</div><div class="metrics">'+metric('Total em vendas',brl(totalSales()),periodRows(db.sales).length+' vendas registradas','▦')+metric('Saldo em caixa',brl(cash()),'Entradas menos saídas','$')+metric('Produtos em estoque',db.products.reduce((s,p)=>s+p.stock,0),'Unidades disponíveis','◈')+metric('Estoque baixo',low().length,'Produtos para repor','!')+'</div><div class="dashboard-grid">'+panel('Desempenho de vendas',periodRange().from?periodLabel():'Últimos 7 dias',chart())+panel('Atenção ao estoque','Produtos próximos do mínimo',low().length?low().map(p=>'<div class="top-product"><span class="product-icon">◈</span><div><strong>'+esc(p.name)+'</strong><small>Mínimo: '+p.min+' un.</small></div><span class="right">'+tag(p.stock+' un.','warn')+'</span></div>').join(''):'<p class="subtle">Estoque em dia.</p>',rowAction('Ver estoque',"openApp('produtos')"))+'</div>'+panel('Vendas recentes','Últimos registros de vendas',table(['Venda','Data','Cliente','Pagamento','Total','Status',''],salesRows(periodRows(db.sales).slice(0,5))),rowAction('Ver todas',"openApp('vendas')"))}
 function searchBox(placeholder){return '<input class="search" placeholder="'+placeholder+'" aria-label="'+placeholder+'" value="'+esc(query)+'" oninput="setQuery(this.value,this.selectionStart)">'}
 function setQuery(v,pos){query=v;render();let el=$('.search');if(el){el.focus();el.setSelectionRange(pos,pos)}}
 function matches(...v){return v.join(' ').toLowerCase().includes(query.toLowerCase())}
@@ -66,7 +117,7 @@ function productCards(list,forSale){return '<div class="catalog-grid">'+(list.le
 function pdv(){let list=db.products.filter(p=>matches(p.name,p.sku,p.category));let items=Object.entries(cart).map(([id,qty])=>({p:db.products.find(p=>p.id===id),qty})).filter(x=>x.p);let sum=items.reduce((a,x)=>a+x.p.price*x.qty,0);return head('Nova venda (PDV)','Selecione produtos e finalize a venda.')+'<div class="pdv-grid">'+panel('Produtos disponíveis','', '<div class="toolbar">'+searchBox('Buscar produto...')+'</div>'+productCards(list,true))+panel('Pedido atual',items.length+' produtos no pedido', (items.length?items.map(x=>'<div class="cart-row"><div><strong>'+esc(x.p.name)+'</strong><br><small>'+brl(x.p.price)+' cada</small></div><div class="cart-qty"><button class="icon-btn" onclick="changeQty(\''+x.p.id+'\',-1)">−</button><span>'+x.qty+'</span><button class="icon-btn" onclick="changeQty(\''+x.p.id+'\',1)">+</button></div><strong>'+brl(x.p.price*x.qty)+'</strong></div>').join(''):'<p class="empty">Adicione produtos para começar.</p>')+'<label class="form-label">Cliente</label><select class="input" onchange="cartCustomer=this.value"><option value="">Consumidor final</option>'+db.customers.map(c=>'<option value="'+c.id+'" '+(cartCustomer===c.id?'selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select><label class="form-label">Forma de pagamento</label><select class="input" onchange="cartPayment=this.value">'+['Pix','Dinheiro','Cartão','Outros'].map(m=>'<option '+(cartPayment===m?'selected':'')+'>'+m+'</option>').join('')+'</select><div class="cart-total"><span>Total</span><span>'+brl(sum)+'</span></div><button class="button app-primary wide" '+(!items.length?'disabled':'')+' onclick="finishSale()">Finalizar venda</button><button class="button secondary wide" style="margin-top:10px" onclick="cart={};render()">Limpar pedido</button>')+'</div>'}
 function addCart(id){changeQty(id,1)}function changeQty(id,d){let p=db.products.find(p=>p.id===id);let q=(cart[id]||0)+d;if(q>p.stock){toast('Quantidade indisponível no estoque.');return}if(q<=0)delete cart[id];else cart[id]=q;render()}
 function finishSale(){let items=Object.entries(cart).map(([id,qty])=>({p:db.products.find(p=>p.id===id),qty}));if(!items.length)return;if(items.some(x=>!x.p||x.qty>x.p.stock)){toast('Revise a quantidade disponível.');return}let s={id:uid(),date:today(),client:db.customers.find(c=>c.id===cartCustomer)?.name||'Consumidor final',method:cartPayment,items:items.map(x=>({id:x.p.id,name:x.p.name,qty:x.qty,price:x.p.price})),total:Math.round(items.reduce((a,x)=>a+x.p.price*x.qty,0)*100)/100};items.forEach(x=>x.p.stock-=x.qty);db.sales.unshift(s);cart={};cartCustomer='';save();openApp('vendas');toast('Venda registrada e estoque atualizado.')}
-function salesPage(){let list=db.sales.filter(s=>matches(s.id,s.client,s.method,s.date));return head('Vendas','Consulte o histórico de vendas registradas.',button('+ Nova venda',"openApp('pdv')"))+panel('Histórico de vendas','', '<div class="toolbar">'+searchBox('Buscar venda, cliente ou pagamento...')+'</div>'+table(['Venda','Data','Cliente','Pagamento','Total','Status',''],salesRows(list)))}
+function salesPage(){let list=periodRows(db.sales).filter(s=>matches(s.id,s.client,s.method,s.date));return head('Vendas','Consulte o histórico de vendas registradas.',button('+ Nova venda',"openApp('pdv')"))+panel('Histórico de vendas','', '<div class="toolbar">'+searchBox('Buscar venda, cliente ou pagamento...')+'</div>'+table(['Venda','Data','Cliente','Pagamento','Total','Status',''],salesRows(list)))}
 function saleDetail(id){let s=db.sales.find(s=>s.id===id);modal('Detalhes da venda','<p>'+dateBR(s.date)+' · '+esc(s.client)+' · '+esc(s.method)+'</p>'+table(['Produto','Qtd.','Subtotal'],s.items.map(i=>tr(esc(i.name),i.qty,brl(i.qty*i.price))))+'<div class="cart-total"><span>Total</span><span>'+brl(s.total)+'</span></div><button class="button secondary wide" onclick="closeModal()">Fechar</button>')}
 function oldCustomers(){let list=db.customers.filter(c=>matches(c.name,c.email,c.phone));return head('Clientes','Organize os dados dos seus clientes.',button('+ Novo cliente','customerForm()'))+panel('Clientes cadastrados','', '<div class="toolbar">'+searchBox('Buscar cliente...')+'</div>'+table(['Nome','E-mail','Telefone','Ações'],list.map(c=>tr('<strong>'+esc(c.name)+'</strong>',esc(c.email)||'—',esc(c.phone)||'—',rowAction('Editar',"customerForm('"+c.id+"')")))))}
 function oldCustomerForm(id){let c=db.customers.find(c=>c.id===id)||{};modal(id?'Editar cliente':'Novo cliente','<form onsubmit="saveCustomer(event,\''+(id||'')+'\')">'+field('Nome','name',c.name,'text','required')+field('E-mail','email',c.email,'email')+field('Telefone','phone',c.phone,'tel')+formActions()+'</form>')}
@@ -85,11 +136,13 @@ function monthlyIncome(entries,now=today()){
    const j=Number(t.date.slice(8,10))-1
    if(j>=0&&j<values.length)values[j]=money(values[j]+num(t.value))
   }
-  return {color,values,label:date.toLocaleDateString('pt-BR',{month:'long',year:'numeric'}),total:money(values.reduce((s,v)=>s+v,0))}
+  return {color,values,prefix,label:date.toLocaleDateString('pt-BR',{month:'long',year:'numeric'}),total:money(values.reduce((s,v)=>s+v,0))}
  })
 }
 function incomeGraph(entries){
- const months=monthlyIncome(entries)
+ const range=periodRange()
+ const months=monthlyIncome(entries,range.to||today()).filter(m=>!range.from||m.prefix>=range.from.slice(0,8))
+ const shown=(m,j)=>inRange(m.prefix+String(j+1).padStart(2,'0'),range)
  const peak=Math.max(1,...months.flatMap(m=>m.values))
  const unit=10**Math.floor(Math.log10(peak/4))
  const top=Math.ceil(peak/4/unit)*unit*4
@@ -101,15 +154,15 @@ function incomeGraph(entries){
  }).join('')
  const ticks=[1,5,10,15,20,25,31].map(d=>`<text x="${x(d)}" y="217" text-anchor="middle">${d}</text>`).join('')
  const lines=months.map((m,i)=>{
-  const coords=m.values.map((v,j)=>x(j+1)+','+y(v)).join(' ')
-  return `<polyline points="${coords}" fill="none" stroke="${m.color}" stroke-width="${i?2.5:4}" stroke-linejoin="round" stroke-linecap="round"/>`+m.values.map((v,j)=>v||j===m.values.length-1?`<circle cx="${x(j+1)}" cy="${y(v)}" r="${i?3:4.5}" fill="${m.color}" stroke="white"/>`:'').join('')
+  const coords=m.values.map((v,j)=>shown(m,j)?x(j+1)+','+y(v):'').join(' ')
+  return `<polyline points="${coords}" fill="none" stroke="${m.color}" stroke-width="${i?2.5:4}" stroke-linejoin="round" stroke-linecap="round"/>`+m.values.map((v,j)=>(v||j===m.values.length-1)&&shown(m,j)?`<circle cx="${x(j+1)}" cy="${y(v)}" r="${i?3:4.5}" fill="${m.color}" stroke="white"/>`:'').join('')
  }).reverse().join('')
  const hover=Array.from({length:31},(_,j)=>{
-  const info=months.map(m=>m.label+' · '+(j<m.values.length?brl(m.values[j]):'—')).join(' | ')
+  const info=months.map(m=>m.label+' · '+(j<m.values.length&&shown(m,j)?brl(m.values[j]):'—')).join(' | ')
   return `<rect x="${x(j+1)-13}" y="8" width="26" height="193" fill="transparent" data-info="Dia ${j+1} · ${esc(info)}" onpointerenter="showIncomeDay(this)" onclick="showIncomeDay(this)"/>`
  }).join('')
- return panel('Entradas diárias','Valores em reais por dia do mês · mês atual até hoje',
- `<div style="display:flex;flex-wrap:wrap;gap:16px;margin:18px 0">${legend}</div><div style="overflow:auto"><svg viewBox="0 0 900 230" role="img" aria-label="Entradas diárias dos últimos três meses" style="display:block;width:100%;min-width:610px;max-height:320px;font-size:12px;fill:#555">${grid}${ticks}${lines}${hover}</svg></div><small id="incomeDay">Passe o cursor ou toque no gráfico para comparar um dia.</small>`)
+ return panel('Entradas diárias',periodRange().from?'Somente entradas no período selecionado':'Valores em reais por dia do mês · mês atual até hoje',
+ `<div style="display:flex;flex-wrap:wrap;gap:16px;margin:18px 0">${legend}</div><div style="overflow:auto"><svg viewBox="0 0 900 230" role="img" aria-label="Entradas diárias por mês" style="display:block;width:100%;min-width:610px;max-height:320px;font-size:12px;fill:#555">${grid}${ticks}${lines}${hover}</svg></div><small id="incomeDay">Passe o cursor ou toque no gráfico para comparar um dia.</small>`)
 }
 function showIncomeDay(el){$('#incomeDay').textContent=el.dataset.info}
 async function toggleFinance(sale,index){
@@ -122,18 +175,18 @@ async function toggleFinance(sale,index){
  if(!conflict){render();toast(removing?'Movimentação removida.':'Movimentação restaurada.')}
 }
 function finance(){
- const all=financeEntries(),active=all.filter(t=>!t.removedFinance),removed=filter==='Removidas'
+ const all=periodRows(financeEntries()),active=all.filter(t=>!t.removedFinance),removed=filter==='Removidas'
  const sum=type=>active.reduce((s,t)=>s+(t.type===type?num(t.value):0),0)
  const inflow=sum('entrada'),outflow=sum('saida')
  const list=all.filter(t=>!!t.removedFinance===removed&&matches(t.desc,t.type,t.date)).sort((a,b)=>b.date.localeCompare(a.date))
  const toolbar='<div class="toolbar">'+searchBox('Buscar movimentação...')+rowAction(removed?'Voltar às movimentações':'Removidas',removed?"filter='todos';render()":"filter='Removidas';render()")+'</div>'
  const rows=list.map(t=>tr(dateBR(t.date),esc(t.desc),tag(t.type==='entrada'?'Entrada':'Saída',t.type==='entrada'?'':'out'),'<strong>'+(t.type==='entrada'?'+':'−')+brl(t.value)+'</strong>',rowAction(removed?'Restaurar':'Remover','toggleFinance('+t.sale+','+t.index+')')))
- return head('Financeiro','Acompanhe as movimentações e o fluxo de caixa.',button('+ Nova movimentação','transactionForm()'))+'<div class="metrics">'+metric('Entradas',brl(inflow),'Vendas e outras receitas','+')+metric('Saídas',brl(outflow),'Despesas registradas','−')+metric('Saldo atual',brl(inflow-outflow),'Total disponível','$')+'</div>'+incomeGraph(active)+panel(removed?'Movimentações removidas':'Movimentações','',toolbar+table(['Data','Descrição','Tipo','Valor','Ações'],rows))
+ return head('Financeiro','Acompanhe as movimentações e o fluxo de caixa.',button('+ Nova movimentação','transactionForm()'))+'<div class="metrics">'+metric('Entradas',brl(inflow),'Vendas e outras receitas','+')+metric('Saídas',brl(outflow),'Despesas registradas','−')+metric('Saldo do período',brl(inflow-outflow),'Entradas menos saídas','$')+'</div>'+incomeGraph(active)+panel(removed?'Movimentações removidas':'Movimentações','',toolbar+table(['Data','Descrição','Tipo','Valor','Ações'],rows))
 }
 function transactionForm(){modal('Nova movimentação','<form onsubmit="saveTransaction(event)">'+field('Descrição','desc','','text','required')+'<label class="form-label">Tipo</label><select class="input" name="type"><option value="entrada">Entrada</option><option value="saida">Saída</option></select>'+field('Valor (R$)','value','','number','min="0.01" step="0.01" required')+field('Data','date',today(),'date','required')+formActions()+'</form>')}
 function saveTransaction(e){e.preventDefault();let f=new FormData(e.target);if(!f.get('desc').trim())return;db.transactions.unshift({id:uid(),desc:f.get('desc').trim(),type:f.get('type'),value:num(f.get('value')),date:f.get('date')});save();closeModal();render();toast('Movimentação registrada.')}
-function reports(){let by={};db.sales.forEach(s=>s.items.forEach(i=>{by[i.name]=(by[i.name]||0)+i.qty}));let entries=Object.entries(by).sort((a,b)=>b[1]-a[1]);return head('Relatórios','Indicadores para analisar sua operação.',button('Exportar vendas CSV','exportSales()','secondary'))+'<div class="metrics">'+metric('Faturamento',brl(totalSales()),'Todas as vendas','$')+metric('Ticket médio',brl(db.sales.length?totalSales()/db.sales.length:0),'Por venda','▥')+metric('Total de vendas',db.sales.length,'Pedidos concluídos','▦')+metric('Clientes cadastrados',db.customers.length,'Base atual','♙')+'</div><div class="dashboard-grid">'+panel('Vendas por dia','Últimos 7 dias',chart())+panel('Produtos mais vendidos','Quantidade acumulada',entries.length?entries.map(i=>'<div class="top-product"><span class="product-icon">◈</span><strong>'+esc(i[0])+'</strong><span class="right">'+i[1]+' un.</span></div>').join(''):'<p>Sem vendas.</p>')+'</div>'}
-function exportSales(){let lines=[['ID','Data','Cliente','Pagamento','Total'],...db.sales.map(s=>[s.id,s.date,s.client,s.method,s.total.toFixed(2).replace('.',',')])];let csv='\uFEFF'+lines.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';')).join('\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='garageos-vendas.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('Relatório exportado.')}
+function reports(){let by={};periodRows(db.sales).forEach(s=>s.items.forEach(i=>{by[i.name]=(by[i.name]||0)+i.qty}));let entries=Object.entries(by).sort((a,b)=>b[1]-a[1]);return head('Relatórios','Indicadores para analisar sua operação.',button('Exportar vendas CSV','exportSales()','secondary'))+'<div class="metrics">'+metric('Faturamento',brl(totalSales()),'Vendas no período','$')+metric('Ticket médio',brl(periodRows(db.sales).length?totalSales()/periodRows(db.sales).length:0),'Por venda','▥')+metric('Total de vendas',periodRows(db.sales).length,'Pedidos concluídos','▦')+metric('Clientes cadastrados',db.customers.length,'Base atual','♙')+'</div><div class="dashboard-grid">'+panel('Vendas por dia',periodRange().from?periodLabel():'Últimos 7 dias',chart())+panel('Produtos mais vendidos','Quantidade acumulada',entries.length?entries.map(i=>'<div class="top-product"><span class="product-icon">◈</span><strong>'+esc(i[0])+'</strong><span class="right">'+i[1]+' un.</span></div>').join(''):'<p>Sem vendas.</p>')+'</div>'}
+function exportSales(){let lines=[['ID','Data','Cliente','Pagamento','Total'],...periodRows(db.sales).map(s=>[s.id,s.date,s.client,s.method,s.total.toFixed(2).replace('.',',')])];let csv='\uFEFF'+lines.map(r=>r.map(x=>'"'+String(x).replace(/"/g,'""')+'"').join(';')).join('\n');let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([csv],{type:'text/csv;charset=utf-8'}));a.download='garageos-vendas.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);toast('Relatório exportado.')}
 function catalog(){return head('Catálogo digital','Visualize os produtos disponíveis e seus preços.')+panel('Vitrine de produtos','Prévia do catálogo', '<div class="toolbar">'+searchBox('Buscar produto...')+'</div>'+productCards(db.products.filter(p=>matches(p.name,p.category)),false))}
 
 function nextSku(){let n=db.products.length+1,sku;do{sku='P-'+String(n++).padStart(5,'0')}while(db.products.some(p=>p.sku?.toUpperCase()===sku));return sku}
@@ -231,7 +284,7 @@ function workshopHome(){
   produtos:'<path d="M12 2l10 5v10l-10 5-10-5V7zM2 7l10 5 10-5m-10 5v10M7 4.5l10 5V14"/>',
   ordens:'<rect x="4" y="4" width="16" height="18" rx="3"/><rect x="8" y="2" width="8" height="5" rx="1" fill="white"/><path d="M8 12h8m-8 5h6"/>'
  }
- const open=db.orders.filter(o=>!o.removedFromHistory&&!o.cancelled&&!o.done).length
+ const open=periodRows(db.orders).filter(o=>!o.removedFromHistory&&!o.cancelled&&!o.done).length
  const tile=(key,count,label)=>`<button class="home-tile" onclick="openApp('${key}')"><span class="home-icon"><svg width="28" height="28" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true">${icons[key]}</svg></span><strong>${titleOf(key)}</strong><em>${count}</em><small>${label}</small></button>`
  return `<style>
 
@@ -336,6 +389,7 @@ function mechanicSelect(selected,onchange='',names=payNames()){
  return '<label><span class="form-label">Mecânico</span><select class="input" name="mechanic" onchange="'+onchange+'"><option value="">Todos os mecânicos</option>'+names.map(n=>'<option value="'+esc(n)+'" '+(osNorm(n)===osNorm(selected)?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>'
 }
 function wageGroup(name,range={}){
+ if(!range.from&&!range.to)range=periodRange()
  const same=p=>osNorm(p.name)===osNorm(name)
  const prior=(db.mechanicPayments||[]).filter(same)
  const rule=(db.payRules||[]).find(p=>same(p)&&p.mode!=="pending")||prior.find(p=>p.mode==='percent')
@@ -375,7 +429,7 @@ function wageGroups(){
  return payNames().filter(wageVisible).map(name=>wageGroup(name))
 }
 function generalPay(){
- return money([...wageGroups(),...(db.wageSettlements||[])].reduce((s,g)=>s+g.value,0))
+ return money([...wageGroups(),...periodRows(db.wageSettlements||[])].reduce((s,g)=>s+g.value,0))
 }
 function mechanicPayments(){
  const names=payNames()
