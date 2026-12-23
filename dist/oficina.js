@@ -787,7 +787,7 @@ function a4Note(o,title,qr=''){
  ${['R$ bruto','R$ desconto','R$ líquido','R$ total já pago','R$ total a pagar'].map((label,i)=>'<td>'+label+'<br><b>'+brl([gross,money(gross-o.total),o.total,paid,balance][i])+'</b></td>').join('')}</tr></table>
  <table class="signature"><tr><td><span>Assinatura do cliente</span></td><td><span>Assinatura do responsável</span></td></tr></table>
  <div class="end"><div>Estamos muito felizes por tê-lo como nosso cliente.<br>Atenciosamente,<br><b>${esc(db.name)}</b>
- ${qr?'<br><b>CHAVE PIX: '+esc(profile.pix)+'</b><div class="amount"><b>Pix · '+brl(balance)+'</b></div>':''}</div>${qr}</div></div></article>`
+ ${qr?'<br><b>CHAVE PIX: '+esc(profile.pix)+'</b><div class="amount"><b>'+brl(balance)+'</b></div>':''}</div>${qr}</div></div></article>`
 }
 
 function printMenu(o){
