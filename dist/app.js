@@ -55,7 +55,7 @@ function financeEntries(){
 }
 function monthlyIncome(entries,now=today()){
  const [year,month,day]=now.split('-').map(Number)
- return ['#1745d1','#d97706','#13927c'].map((color,i)=>{
+ return ['#1745d1','#a38ede','#13927c'].map((color,i)=>{
   const date=new Date(year,month-1-i,1,12)
   const prefix=date.getFullYear()+'-'+String(date.getMonth()+1).padStart(2,'0')+'-'
   const values=Array(i?new Date(year,month-i,0).getDate():day).fill(0)
@@ -216,50 +216,50 @@ function workshopHome(){
 
 
  .app-main:has(.home-grid){background:#0d0e11}
- .app-main:has(.home-grid) .app-top{background:#131417;border-bottom:1px solid #353125}
- .app-main:has(.home-grid) .crumb{color:#ccc9c0}
- .home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;max-width:1220px;margin:6px auto;padding:clamp(20px,3.4vw,48px);color:#f7f5ef;background:radial-gradient(ellipse at 94% 8%,#d7a72614,transparent 39%),linear-gradient(145deg,#1d2025,#141519 80%);border:1px solid #48412b;border-radius:21px;box-shadow:0 24px 55px #0006;position:relative}
- .home-grid:before{content:"";position:absolute;top:0;left:6%;width:88%;height:2px;background:linear-gradient(90deg,transparent,#d4af45,transparent)}
+ .app-main:has(.home-grid) .app-top{background:#131417;border-bottom:1px solid #2d323a}
+ .app-main:has(.home-grid) .crumb{color:#c5cad2}
+ .home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;max-width:1220px;margin:6px auto;padding:clamp(20px,3.4vw,48px);color:#f1f6fe;background:radial-gradient(ellipse at 94% 8%,#afb4bc14,transparent 39%),linear-gradient(145deg,#1d2025,#141519 80%);border:1px solid #3e434b;border-radius:21px;box-shadow:0 24px 55px #0006;position:relative}
+ .home-grid:before{content:"";position:absolute;top:0;left:6%;width:88%;height:2px;background:linear-gradient(90deg,transparent,#b4b9c1,transparent)}
  .home-grid .home-heading,.home-new,.home-grid h2{grid-column:1/-1}
  .home-grid .home-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
- .home-grid h1{font:700 13px/1.5 monospace;text-transform:uppercase;letter-spacing:.14em;margin:0;overflow-wrap:anywhere;color:#e2c984}
- .home-grid time{font-size:13px;color:#c0bfb9;text-transform:capitalize}
+ .home-grid h1{font:700 13px/1.5 monospace;text-transform:uppercase;letter-spacing:.14em;margin:0;overflow-wrap:anywhere;color:#cbd0d8}
+ .home-grid time{font-size:13px;color:#babfc7;text-transform:capitalize}
  .home-grid button{font:inherit;cursor:pointer;text-align:left;transition:box-shadow .2s,transform .2s,border-color .2s}
- .home-grid button:focus-visible{outline:3px solid #ffdc72;outline-offset:4px}
- .home-grid .home-new{background:none;color:#faf9f4;display:flex;flex-direction:column;align-items:flex-start;gap:26px;justify-content:center;min-height:190px;border:none;position:relative;padding:0}
- .home-grid .home-new b{background:linear-gradient(115deg,#ffe17d,#cea42e);color:#1c170c;font:700 15px/48px Arial;border-radius:26px;padding:0 24px;box-shadow:0 6px 24px #dcb33627;order:2}
+ .home-grid button:focus-visible{outline:3px solid #e1e6ee;outline-offset:4px}
+ .home-grid .home-new{background:none;color:#f4f9ff;display:flex;flex-direction:column;align-items:flex-start;gap:26px;justify-content:center;min-height:190px;border:none;position:relative;padding:0}
+ .home-grid .home-new b{background:linear-gradient(115deg,#f6f8fb,#d4d9df 44%,#a3abb5);color:#131820;font:700 15px/48px Arial;border-radius:26px;padding:0 24px;box-shadow:0 6px 24px #b9bec627;order:2}
  .home-new strong{font-size:clamp(32px,3.55vw,54px);letter-spacing:-.045em;line-height:1.09;max-width:57%}
- .home-new strong span{color:#f2d36e}
- .home-new svg{position:absolute;right:0;width:40%;max-height:100%;color:#efd280;filter:drop-shadow(0 0 10px #ecbf5433)}
- .home-grid h2{font-size:21px;letter-spacing:-.02em;margin:14px 0 0;color:#faf9f4}
- .home-grid .home-tile{background:linear-gradient(110deg,#242226,#191a1e);color:#faf9f5;border:1px solid #685932;border-radius:16px;padding:22px;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:4px 16px;box-shadow:0 9px 19px -7px #0009,inset 0 1px #ffffff05}
+ .home-new strong span{color:#d7dce4}
+ .home-new svg{position:absolute;right:0;width:40%;max-height:100%;color:#d5dae2;filter:drop-shadow(0 0 10px #c7ccd433)}
+ .home-grid h2{font-size:21px;letter-spacing:-.02em;margin:14px 0 0;color:#f4f9ff}
+ .home-grid .home-tile{background:linear-gradient(110deg,#242226,#191a1e);color:#f4f9ff;border:1px solid #585d65;border-radius:16px;padding:22px;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:4px 16px;box-shadow:0 9px 19px -7px #0009,inset 0 1px #ffffff05}
  .home-grid .home-icon{grid-column:1;grid-row:1/3;display:flex}
- .home-grid .home-icon svg{color:#e7c472;background:#c0983930;border-radius:13px;padding:11px;width:48px;height:48px}
+ .home-grid .home-icon svg{color:#c9ced6;background:#9ea3ab30;border-radius:13px;padding:11px;width:48px;height:48px}
  .home-tile strong{font-size:18px;letter-spacing:-.02em;line-height:1.3}
- .home-tile small{font-size:14px;color:#c6c5c3}
- .home-tile em{grid-column:3;grid-row:1/3;font:700 30px/1 Arial;color:#efd078}
- @media(hover:hover){.home-grid button.home-tile:hover{transform:translateY(-2px);box-shadow:0 14px 24px -9px #000b;background-color:#24221d!important;border-color:#e1bf60;color:white}
- .home-grid .home-new:hover b{box-shadow:0 6px 30px #ffce4855}}
+ .home-tile small{font-size:14px;color:#c0c5cd}
+ .home-tile em{grid-column:3;grid-row:1/3;font:700 30px/1 Arial;color:#d4d9e1}
+ @media(hover:hover){.home-grid button.home-tile:hover{transform:translateY(-2px);box-shadow:0 14px 24px -9px #000b;background-color:#1e232b!important;border-color:#c4c9d1;color:white}
+ .home-grid .home-new:hover b{box-shadow:0 6px 30px #d7dce455}}
  @media(max-width:800px){.home-grid{grid-template-columns:1fr;gap:13px}.home-grid .home-tile{padding:16px;gap:4px 12px}.home-tile strong{font-size:16px}.home-tile small{font-size:13px}}
  @media(max-width:560px){.home-grid .home-new{gap:16px;align-items:center;text-align:center;padding-top:10px}.home-new svg{position:static;width:78%;max-width:250px}.home-new strong{max-width:none;font-size:30px}.home-grid .home-heading{justify-content:center}.home-grid .home-tile{padding:13px;gap:4px 9px}.home-grid .home-icon svg{width:38px;height:38px;padding:8px}.home-tile em{font-size:24px}}
  @media(prefers-reduced-motion:reduce){.home-grid button{transition:none;transform:none!important}}
  </style><div class="home-grid"><div class="home-heading"><h1>${esc(db.name)}</h1><time>${new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"})}</time></div>
  <button class="home-new" onclick="newOrder()"><strong>Criar nova <span>ordem de serviço</span></strong><b>＋ Nova OS</b>
  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 150" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
- <defs><pattern id="lancerMesh" width="6" height="4" patternUnits="userSpaceOnUse"><path d="M0 2L3 0 6 2 3 4Z" stroke="#93713c" stroke-width=".6"/></pattern></defs>
+ <defs><pattern id="lancerMesh" width="6" height="4" patternUnits="userSpaceOnUse"><path d="M0 2L3 0 6 2 3 4Z" stroke="#767b83" stroke-width=".6"/></pattern></defs>
  <g id="lancerSide">
- <path d="M180 8Q123 8 99 13L67 52 55 47Q39 43 31 49L34 57 58 61 48 74 46 126 51 133 103 136H180" fill="#271e10" fill-opacity=".7"/>
+ <path d="M180 8Q123 8 99 13L67 52 55 47Q39 43 31 49L34 57 58 61 48 74 46 126 51 133 103 136H180" fill="#1c2129" fill-opacity=".7"/>
  <path d="M180 15L105 19 78 53 180 50M60 61L78 53M51 133V143H90V136M55 125L92 127 109 119M87 58L124 72H180M114 53L141 65H180"/>
- <path d="M58 69L110 78 118 92 68 88Z" fill="#120f0b"/>
+ <path d="M58 69L110 78 118 92 68 88Z" fill="#0b1018"/>
  <circle cx="98" cy="85" r="5"/><circle cx="82" cy="83" r="4"/>
- <path d="M61 71L109 79 114 85" stroke="#fff6cf" stroke-width="3" style="filter:drop-shadow(0 0 3px #ffcb4c)"/>
- <path d="M58 100L103 102 94 119 57 120Z" fill="#21190d"/><circle cx="73" cy="110" r="6"/><circle cx="73" cy="110" r="2.5" fill="#fff4ca"/>
- <path d="M132 56L155 55 160 61 140 61Z" fill="#171007" stroke-width="1"/>
+ <path d="M61 71L109 79 114 85" stroke="#f4f9ff" stroke-width="3" style="filter:drop-shadow(0 0 3px #d5dae2)"/>
+ <path d="M58 100L103 102 94 119 57 120Z" fill="#161b23"/><circle cx="73" cy="110" r="6"/><circle cx="73" cy="110" r="2.5" fill="#f2f7ff"/>
+ <path d="M132 56L155 55 160 61 140 61Z" fill="#0d121a" stroke-width="1"/>
  </g><use href="#lancerSide" transform="translate(360 0) scale(-1 1)"/>
- <path d="M123 77H237L255 128H105Z" fill="#19130b" stroke-width="3"/>
+ <path d="M123 77H237L255 128H105Z" fill="#10151d" stroke-width="3"/>
  <path d="M127 80H233L249 124H111Z" fill="url(#lancerMesh)" stroke="none"/>
- <path d="M118 96H242L246 108H114Z" fill="#19130b" stroke="#a77c37" stroke-width="1"/>
- <path d="M180 80l4 7-4 7-4-7zM180 94h-8l-4 7h8zM180 94h8l4 7h-8z" fill="#fff0be" stroke="none"/>
+ <path d="M118 96H242L246 108H114Z" fill="#10151d" stroke="#838890" stroke-width="1"/>
+ <path d="M180 80l4 7-4 7-4-7zM180 94h-8l-4 7h8zM180 94h8l4 7h-8z" fill="#eff4fc" stroke="none"/>
  </svg></button>
  <h2>Acesso rápido</h2>
  ${tile('clientes',db.customers.length,db.customers.length===1?'cliente cadastrado':'clientes cadastrados')}
