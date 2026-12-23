@@ -119,7 +119,7 @@ async function start(){
  if(connected){db=seed();$('#app').innerHTML=`<main class="access"><section><div class="brand" role="img" aria-label="GarageOS"><span class="mark"><i></i><i></i><i></i></span></div><h1>Sua oficina em perfeito funcionamento.</h1><p>Ordens de serviço, veículos e estoque de peças.</p></section><form onsubmit="login(event)"><h2>Acesse sua oficina</h2><label class="form-label">E-mail</label><input class="input" name="email" type="email" required autocomplete="email"><label class="form-label">Senha</label><input class="input" name="password" type="password" required minlength="8" autocomplete="current-password"><label style="display:flex;align-items:center;gap:9px;margin:16px 0 4px;font-size:14px;cursor:pointer"><input type="checkbox" id="rememberAccess" style="width:17px;height:17px;margin:0">Salvar cadastro neste dispositivo</label><button class="button app-primary wide">Entrar</button><button value="signup" class="button secondary wide">Criar conta</button><button type="button" class="button text-btn wide" onclick="resend(this)">Reenviar confirmação</button><p id="msg" role="status">No primeiro acesso, informe seu e-mail e uma senha com pelo menos 8 caracteres e clique em Criar conta.</p></form></main>`;return}
  openApp(location.hash.slice(5)||'inicio')
 }
-const find=(list,id)=>list.find(x=>x.id===id),owner=id=>find(db.customers,id)?.name||'',carLabel=c=>c.plate+' · '+[c.brand,c.model].filter(Boolean).join(' '),clean=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,''),osNo=o=>'OS '+String(o.no).padStart(4,'0')
+const find=(list,id)=>list.find(x=>x.id===id),owner=id=>find(db.customers,id)?.name||'',carLabel=c=>c.plate+' · '+[c.brand,c.model].filter(Boolean).join(' '),clean=s=>s.toUpperCase().replace(/[^A-Z0-9]/g,''),osNo=o=>(o.quote?'ORÇ ':'OS ')+String(o.no).padStart(4,'0')
 function customers(){return head('Clientes','Cadastre o responsável pelo veículo.',button('+ Novo cliente','customerForm()'))+panel('Clientes cadastrados','',searchBox('Buscar cliente...')+table(['Nome','Telefone','E-mail','Veículos',''],db.customers.filter(c=>matches(c.name,c.phone,c.email)).map(c=>tr(esc(c.name),esc(c.phone),esc(c.email),db.cars.filter(v=>v.customer===c.id).length,rowAction('Editar',"customerForm('"+c.id+"')")+' '+rowAction('+ Veículo',"carForm('', '"+c.id+"')")))))}
 function editForm(title,fields,submit){modal(title,'<form><div class="form-grid">'+fields+'</div>'+formActions()+'</form>');$('.dialog form').onsubmit=e=>{e.preventDefault();let f=Object.fromEntries(new FormData(e.target));for(let k in f)f[k]=f[k].trim();if(submit(f)===false)return;save();closeModal();render();toast('Cadastro salvo.')}}
 function customerForm(id){let c=find(db.customers,id)||{};editForm(id?'Editar cliente':'Novo cliente',field('Nome','name',c.name,'text','required')+field('Telefone','phone',c.phone,'tel')+field('E-mail','email',c.email,'email')+field('CPF ou CNPJ (opcional)','doc',c.doc),f=>{if(!f.name)return false;if(id)Object.assign(c,f);else db.customers.push({...f,id:uid()})})}
@@ -372,6 +372,7 @@ function totals(o){
  return {subtotal,total}
 }
 function finish(o,deliver){
+ if(o.quote)return false
  const used=new Map()
  for(const l of o.items.filter(l=>l.kind==='part'))used.set(l.id,(used.get(l.id)||0)+l.qty)
  if(o.done||o.cancelled||[...used].some(([id,q])=>!(find(db.products,id)?.stock>=q)))return false
@@ -382,15 +383,44 @@ const localClock=()=>today()+'T'+new Date().toTimeString().slice(0,5)
 function orderInfoBlocks(o,v){
  const opening=o.date?dateBR(o.date)+' '+(o.opened?.slice(11,16)||''):''
  const closing=o.closed||(o.end?dateBR(o.end):'')
- return [['Número da OS',o.no?osNo(o):'Nova OS'],['Cliente',o.client?.name],['Celular',o.client?.phone],['Veículo',v?carLabel(v):''],['Data / hora de abertura',opening],['Data / hora de fechamento',closing]].map(([label,value])=>`<div><span>${label}</span><b>${esc(value||'—')}</b></div>`).join('')
+ return [[o.quote?'Número do orçamento':'Número da OS',o.no?osNo(o):'Nova OS'],['Cliente',o.client?.name],['Celular',o.client?.phone],['Veículo',v?carLabel(v):''],['Data / hora de abertura',opening],['Data / hora de fechamento',closing]].map(([label,value])=>`<div><span>${label}</span><b>${esc(value||'—')}</b></div>`).join('')
 }
-function newOrder(id,step=id?2:0){
- const prior=find(db.orders,id)
+function newQuote(id){
+ if(page!=='orcamentos')openApp('orcamentos')
+ newOrder(id,id?2:0,true)
+}
+function quotesPage(){
+ const list=periodRows(db.quotes||[]).filter(q=>matches(osNo(q),q.client.name,...q.cars.map(carLabel)))
+ return head('Orçamentos','Consulte e edite propostas sem movimentar o estoque ou gerar cobranças.',button('+ Novo orçamento','newQuote()'))+
+ panel('Histórico de orçamentos','','<div class="toolbar">'+searchBox('Buscar orçamento, cliente ou placa...')+'</div>'+
+ table(['Orçamento','Cliente','Veículo','Total','Ações'],list.map(q=>tr('<b>'+osNo(q)+'</b><br>'+dateBR(q.date),esc(q.client.name),q.cars.map(v=>esc(carLabel(v))).join('<br>'),brl(q.total),
+ '<div class="actions">'+rowAction('Ver orçamento',"viewQuote('"+q.id+"')")+rowAction('Editar',"newQuote('"+q.id+"')")+'</div>')),'Nenhum orçamento encontrado.'))
+}
+function viewQuote(id){
+ const q=find(db.quotes||[],id)
+ if(!q)return
+ modal(osNo(q),receipt(q)+'<div class="modal-actions">'+button('Editar',"newQuote('"+id+"')",'secondary')+button('Imprimir',"printMenu(find(db.quotes,'"+id+"'))",'secondary')+button('WhatsApp',"shareMenu(find(db.quotes,'"+id+"'))")+'</div>')
+ $('.dialog').style.maxWidth='780px'
+}
+function storeDocument(o){
+ const collection=o.quote?(db.quotes??=[]):db.orders
+ const i=collection.findIndex(x=>x.id===o.id)
+ if(i>=0)collection[i]=structuredClone(o)
+ else{
+  collection.unshift(structuredClone(o))
+  if(o.quote)db.nextQuote=o.no+1
+  else db.next++
+ }
+}
+function newOrder(id,step=id?2:0,quote=false){
+ const prior=find(quote?(db.quotes||[]):db.orders,id)
+ if(quote&&id&&!prior)return
  if(prior?.done||prior?.cancelled)return viewOrder(id)
- let o=prior?structuredClone(prior):{id:uid(),no:db.next,date:today(),opened:localClock(),cars:[],items:[],total:0}
+ let o=prior?structuredClone(prior):{id:uid(),...(quote?{quote:true,no:db.nextQuote||1}:{no:db.next}),date:today(),opened:localClock(),cars:[],items:[],total:0}
  if(!o.cars){o.cars=[{...o.car,km:o.km,tech:o.tech,notes:o.notes??o.issue,internal:o.internal}];o.items=o.items.map(l=>({...l,kind:'part',vehicle:o.car.id}));if(o.service||o.labor)o.items.push({kind:'service',name:o.service||'Mão de obra',qty:1,price:o.labor||0,vehicle:o.car.id})}
  let index=0,dirty=false
- const labels=['Cliente','Veículos','Serviços / Produtos','Pagamentos']
+ const labels=['Cliente','Veículos','Serviços / Produtos']
+ if(!quote)labels.push('Pagamentos')
  modal('GarageOS · '+osNo(o),`<style media="screen">
  #modal>.dialog.studio{position:fixed;inset:0;width:100%;height:100%;max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none;display:flex;flex-direction:column}
  .dialog.studio>.panel-head{flex:none}
@@ -447,14 +477,14 @@ function newOrder(id,step=id?2:0){
  }
  function draw(s=step){
   step=s;const c=o.client,v=o.cars[index]
-  root.innerHTML=`<nav class="tabs4">${rows(labels,(l,i)=>'<button class="'+(i===s?'on':'')+'" '+((i===1&&!c||i>1&&!v)?'disabled':'')+'>'+l+'</button>')}</nav>
+  root.innerHTML=`<nav class="tabs4" ${quote?'style="grid-template-columns:repeat(3,minmax(0,1fr))"':''}>${rows(labels,(l,i)=>'<button class="'+(i===s?'on':'')+'" '+((i===1&&!c||i>1&&!v)?'disabled':'')+'>'+l+'</button>')}</nav>
    <div class="barinfo">${orderInfoBlocks(o,v)}</div>
    <div id="stage"></div>
-   <div class="osfoot"><div>Total da OS <strong id="grand"></strong></div><div class="actions">${act('Imprimir','print')+act('Opções','options')+act('WhatsApp','share')+act('Salvar OS','save','app-primary')}</div></div>`
+   <div class="osfoot"><div>${quote?'Total do orçamento':'Total da OS'} <strong id="grand"></strong></div><div class="actions">${act('Imprimir','print')+(quote?'':act('Opções','options'))+act('WhatsApp','share')+act(quote?'Salvar orçamento':'Salvar OS','save','app-primary')}</div></div>`
   root.querySelectorAll('.tabs4 button').forEach((b,i)=>b.onclick=()=>draw(i))
   const stage=$('#stage')
   if(s===0){
-   stage.innerHTML=`<h3>Identificação do cliente</h3><div class="fields">${field('Número da OS','number',o.no,'text','readonly')+field('Data e hora de abertura','opened',o.opened||o.date+'T08:00','datetime-local','required')}<div style="min-width:0"><label class="form-label" for="lookup">Pesquisar cliente</label><input type="search" class="input" id="lookup" autocomplete="off" placeholder="Nome, documento ou telefone" aria-controls="matchesOS"><div id="matchesOS"></div></div></div>
+   stage.innerHTML=`<h3>Identificação do cliente</h3><div class="fields">${field(quote?'Número do orçamento':'Número da OS','number',o.no,'text','readonly')+field('Data e hora de abertura','opened',o.opened||o.date+'T08:00','datetime-local','required')}<div style="min-width:0"><label class="form-label" for="lookup">Pesquisar cliente</label><input type="search" class="input" id="lookup" autocomplete="off" placeholder="Nome, documento ou telefone" aria-controls="matchesOS"><div id="matchesOS"></div></div></div>
    <style>.fields:has(#lookup){align-items:start;margin-bottom:14px}#matchesOS .optionsOS{margin:4px 0 0;max-height:176px;gap:0;border:1px solid var(--line);border-radius:8px;background:white;font-size:14px}#matchesOS button{border:0;border-radius:0;min-height:34px;padding:6px 10px;font-size:14px;line-height:1.35;align-items:center;overflow-wrap:anywhere}#matchesOS button+button{border-top:1px solid var(--line)}#matchesOS button:hover,#matchesOS button:focus-visible{background:#eaf5ec}#matchesOS button b{font-weight:600}@media(pointer:coarse){#matchesOS button{min-height:42px}}</style>${act('+ Novo cliente','newclient')}${c?'<div class="notice">'+[c.name,c.doc,c.email,c.phone,c.whatsapp].filter(Boolean).map(esc).join(' · ')+'</div>':''}
    <div class="toolbar">${selectField('Local do serviço','local',[['Interno','Interno'],['Externo','Externo']],o.local||'Interno')}${c?act('Continuar para veículos','next','app-primary'):''}</div>`
    stage.querySelector('[name=opened]').oninput=e=>{o.opened=e.target.value;o.date=o.opened.slice(0,10);root.querySelector('.barinfo').innerHTML=orderInfoBlocks(o,v);dirty=true}
@@ -482,7 +512,7 @@ function newOrder(id,step=id?2:0){
     <div class="form-grid">${field('Placa','plate','','text','required maxlength="10"')+field('Carro / modelo','model','','text','required')+field('Marca','brand','','text','required')+field('Cor','color','','text','required')+field('KM atual (opcional)','km','','number','min="0"')}</div>
     <details><summary>Campos personalizados</summary>${area('custom','Informações adicionais do veículo','')}</details><label><input type="checkbox" name="remember" disabled autocomplete="off"> Salvar no cadastro do cliente</label>
     <div class="modal-actions"><button class="button app-primary">Adicionar à OS</button></div></form>
-    <div><h3>Veículos da ordem</h3>${table(['Placa','Modelo','Marca',''],o.cars.map((x,i)=>tr(esc(x.plate),esc(x.model),esc(x.brand),act('Remover','remove'+i))))}${v?act('Serviços e produtos','next','app-primary'):''}</div></div>`
+    <div><h3>${quote?'Veículos do orçamento':'Veículos da ordem'}</h3>${table(['Placa','Modelo','Marca',''],o.cars.map((x,i)=>tr(esc(x.plate),esc(x.model),esc(x.brand),act('Remover','remove'+i))))}${v?act('Serviços e produtos','next','app-primary'):''}</div></div>`
    const car=$('#caradd')
    car.elements.registered.onchange=e=>{const x=find(garage,e.target.value)||{};for(let k of ['plate','model','brand','color','km','custom'])car.elements[k].value=x[k]??''}
    car.onsubmit=e=>{e.preventDefault();let {registered,remember,...f}=val(car);f.plate=clean(f.plate)
@@ -508,7 +538,9 @@ function newOrder(id,step=id?2:0){
    ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque'],['customer','Fornecida pelo cliente']],'service')+'<div id="supplierBox">'+'<label><span class="form-label">Auto Peça</span><select name="supplier" class="input"></select></label>'+act('+ Cadastrar Auto Peça','saveSupplier')+'</div>'+field('Descrição (opcional)','itemDescription','','text','placeholder="Pode deixar em branco"')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')}
    ${selectField('Lado','side',[['Direito','Direito'],['Esquerdo','Esquerdo']],'','',false)+selectField('Posição','position',[['Dianteiro','Dianteiro'],['Traseiro','Traseiro']],'','',false)}</div>
    <div class="toolbar"><b id="preview"></b><div class="actions">${act('+ Novo produto ou serviço','create')}${act('Limpar','clear')}<button class="button app-primary small">Adicionar item</button></div></div></form>
-   <div id="listed"></div><div class="modal-actions">${act('Continuar para pagamentos','next','app-primary')}</div>`
+   <div id="listed"></div>
+   ${quote?`<details><summary>Adicionais do orçamento</summary><div class="fields">${field('Descrição do adicional','extraName',o.extraName)+field('Valor adicional (R$)','extra',o.extra||0,'number','min="0" step=".01"')}</div></details>`:''}
+   <div class="modal-actions">${quote?act('Aplicar desconto','quoteDiscount'):act('Continuar para pagamentos','next','app-primary')}</div>`
    stage.querySelector('[name=current]').onchange=e=>{index=o.cars.findIndex(x=>x.id===e.target.value);draw()}
    const original=structuredClone(v)
    $('#info').oninput=e=>{v[e.target.name]=e.target.value;dirty=true}
@@ -522,7 +554,11 @@ function newOrder(id,step=id?2:0){
     pickMechanic(existing||f.name)
     $('#osMechanic').innerHTML=mechanicOptions()
    },'Salvar e selecionar'))
-   bind('undo',()=>{o.cars[index]=original;draw()});bind('another',()=>draw(1));bind('next',()=>draw(3))
+   bind('undo',()=>{o.cars[index]=original;draw()});bind('another',()=>draw(1));if(!quote)bind('next',()=>draw(3))
+   if(quote)bind('quoteDiscount',()=>pop('Desconto geral',field('Valor em reais','discount',o.discount||0,'number','min="0" step=".01" required'),f=>{
+    if(num(f.discount)>money(totals(o).subtotal+num(o.extra)))return 'Desconto acima do total.'
+    o.discount=num(f.discount);dirty=true;update()
+   }))
    bind('photos',()=>{let d=pop('Fotos internas','<input type="file" accept="image/*"><div class="pics"></div>')
     const show=()=>{const list=d.querySelector('.pics');list.replaceChildren();(v.photos||[]).forEach((src,i)=>{const img=new Image();img.src=src;const b=document.createElement('button');b.type='button';b.textContent='Remover';b.onclick=()=>{v.photos.splice(i,1);dirty=true;show()};list.append(img,b)})}
     show();d.querySelector('input').onchange=async e=>{try{const img=await createImageBitmap(e.target.files[0]),canvas=document.createElement('canvas'),scale=Math.min(1,900/Math.max(img.width,img.height));canvas.width=img.width*scale;canvas.height=img.height*scale;canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);(v.photos??=[]).push(canvas.toDataURL('image/jpeg',.7));dirty=true;show()}catch{d.querySelector('.err').textContent='Imagem inválida.'}}
@@ -657,7 +693,7 @@ function newOrder(id,step=id?2:0){
     if(!await commit(null,ext()?l.supplier:null)){o.items.pop();update();return}
     if(ext())refreshSuppliers()
     const kind=a.kind.value
-    selected=null;line.reset();a.kind.value=kind;syncKind();preview();list();toast('Item salvo na OS.')
+    selected=null;line.reset();a.kind.value=kind;syncKind();preview();list();toast(quote?'Item salvo no orçamento.':'Item salvo na OS.')
    }
    function list(){
     const labels={part:'Peças do estoque',external:'Peças externas',customer:'Peças fornecidas pelo cliente',service:'Serviços'}
@@ -680,7 +716,11 @@ function newOrder(id,step=id?2:0){
     o.items.forEach((l,i)=>bind('drop'+i,async()=>{if(box.inert)return;o.items.splice(i,1);if(!await commit())o.items.splice(i,0,l);list()}));update()
    }list()
   }
-  if(s===3){
+  if(s===2&&quote){
+   stage.querySelector('[name=extraName]').oninput=e=>{o.extraName=e.target.value;dirty=true}
+   stage.querySelector('[name=extra]').oninput=e=>{o.extra=money(num(e.target.value));dirty=true;update()}
+  }
+  if(s===3&&!quote){
    const payments=db.transactions.filter(t=>t.orderId===o.id)
    stage.innerHTML=`<details><summary>Adicionais da ordem</summary><div class="fields">${field('Descrição do adicional','extraName',o.extraName)+field('Valor adicional (R$)','extra',o.extra||0,'number','min="0" step=".01"')}</div></details>
    <div class="toolbar"><h3>Pagamentos</h3><div class="actions">${act('Aplicar desconto','discount')+act('+ Adicionar pagamento','pay','app-primary')}</div></div>
@@ -703,11 +743,11 @@ function newOrder(id,step=id?2:0){
    if(!o.cars.length){draw(1);toast('Adicione um veículo.');return false}
    if(o.extra<0||due(o)<0){toast('Confira o adicional, o desconto e o saldo.');return false}
 
+   if(quote&&mode)return false
    if(mode&&!finish(o,mode==='deliver')){toast('Estoque insuficiente para finalizar.');return false}
    if(supplier)rememberSupplier(supplier)
    o.car=o.cars[0];o.km=o.car.km;o.tech=o.car.tech;o.internal=o.cars.flatMap(x=>[x.message,x.internal]).filter(Boolean).join('\n')
-   if(find(db.orders,o.id))db.orders=db.orders.map(x=>x.id===o.id?structuredClone(o):x)
-   else{db.orders.unshift(structuredClone(o));db.next++}
+   storeDocument(o)
    box.inert=true;save();await queue;if(conflict)return false;dirty=false;box.inert=false;render();return true
   }
   function cancel(){
@@ -717,7 +757,7 @@ function newOrder(id,step=id?2:0){
    if(saved){saved.cancelled=true;saved.closed=new Date().toLocaleString('pt-BR');save()}
    closeModal();render()
   }
-  bind('save',async()=>{if(await commit())viewOrder(o.id)})
+  bind('save',async()=>{if(await commit())(quote?viewQuote:viewOrder)(o.id)})
   bind('print',async()=>{if(await commit())printMenu(o)})
   bind('share',async()=>{if(await commit())shareMenu(o)})
   bind('options',()=>{
@@ -787,7 +827,7 @@ function a4Note(o,title,qr=''){
  const gross=money(lines.reduce((a,l)=>a+l.qty*l.price,0)+num(o.extra))
  const paid=received(o),balance=money(due(o))
  const columns=widths=>'<colgroup>'+widths.map(w=>'<col style="width:'+w+'%">').join('')+'</colgroup>'
- const status=o.cancelled?'Cancelada':o.delivered?'Entregue':o.done?'Finalizada':'Em andamento'
+ const status=o.quote?'Orçamento':o.cancelled?'Cancelada':o.delivered?'Entregue':o.done?'Finalizada':'Em andamento'
  const header=profile.document||db.contact
  const time=o.opened?.split('T')[1]||''
  const items=(name,arr)=>`<tr class="numbers band"><td>${name}</td><td>Qtd.</td><td>R$ Unitário</td><td>R$ Bruto</td><td>Desconto</td><td>R$ Líquido</td></tr>`+
@@ -796,7 +836,7 @@ function a4Note(o,title,qr=''){
   const list=lines.filter(l=>!o.cars||l.vehicle===v.id)
   const parts=list.filter(l=>l.kind!=='service'),jobs=list.filter(l=>l.kind==='service')
   return `<table class="vehicle">${columns([55,15,30])}
-   <tr class="gray"><td colspan="3" class="center"><b>VEÍCULO(S) DESTA ORDEM DE SERVIÇO</b></td></tr>
+   <tr class="gray"><td colspan="3" class="center"><b>${o.quote?'VEÍCULO(S) DESTE ORÇAMENTO':'VEÍCULO(S) DESTA ORDEM DE SERVIÇO'}</b></td></tr>
    <tr class="gray"><td colspan="3"><b>Veículo:<br>${esc([v.model,v.color].filter(Boolean).join(' ').toUpperCase())}</b></td></tr>
    <tr class="gray"><td><b>Placa:<br>${esc(v.plate||'----')}</b></td><td class="right" colspan="2"><b>Marca:<br>${esc(v.brand)}</b></td></tr>
    <tr class="gray"><td colspan="2"><b>Técnico responsável:<br>${resp}</b></td><td class="right"><b>Status:<br>${status}</b></td></tr>
@@ -813,10 +853,11 @@ function a4Note(o,title,qr=''){
  <tr><td><b>CPF / CNPJ:</b> ${esc(c.doc)}</td><td><b>Telefone:</b> ${esc(c.phone)}</td><td><b>Email:</b> ${esc(c.email)}</td></tr></table>
  ${cars.map(vehicle).join('')}
  ${o.extra?'<div>Adicional · '+esc(o.extraName)+' '+brl(o.extra)+'</div>':''}
- <table class="compact">${columns([85,15])}<tr class="band"><td>Pagamentos</td><td class="right">R$ Valor</td></tr>
+ ${o.quote?`<div class="keep"><table><tr class="numbers"><td>Subtotal<br>${brl(gross)}</td><td>Desconto<br>${brl(money(gross-o.total))}</td><td><b>Total do orçamento<br>${brl(o.total)}</b></td></tr></table>`:` <table class="compact">${columns([85,15])}<tr class="band"><td>Pagamentos</td><td class="right">R$ Valor</td></tr>
  ${payments.map(t=>'<tr class="entry"><td>'+esc(t.method)+(t.installments>1?' · '+num(t.installments)+'x':'')+'</td><td class="right">'+brl(t.value)+'</td></tr>').join('')||'<tr><td>—</td><td class="right">'+brl(0)+'</td></tr>'}</table>
  <div class="keep"><table>${columns([25,15,15,15,15,15])}<tr class="numbers"><td style="text-align:right"><b>Totais da Ordem de Serviço:</b></td>
  ${['R$ bruto','R$ desconto','R$ líquido','R$ total já pago','R$ total a pagar'].map((label,i)=>'<td>'+label+'<br><b>'+brl([gross,money(gross-o.total),o.total,paid,balance][i])+'</b></td>').join('')}</tr></table>
+`}
  <table class="signature"><tr><td><span>Assinatura do cliente</span></td><td><span>Assinatura do responsável</span></td></tr></table>
  <div class="end"><div>Estamos muito felizes por tê-lo como nosso cliente.<br>Atenciosamente,<br><b>${esc(db.name)}</b>
  ${qr?'<br><b>CHAVE PIX: '+esc(profile.pix)+'</b>':''}</div>${qr}</div></div></article>`
@@ -824,7 +865,7 @@ function a4Note(o,title,qr=''){
 
 function printMenu(o){
  const choice=(group,value,label,checked=false)=>`<label><input type="radio" name="${group}" value="${value}" ${checked?'checked':''}><span>${label}</span></label>`
- const markup=selectField('Documento','title',[['os','Ordem de serviço'],['quote','Orçamento']],'os')+`
+ const markup=selectField('Documento','title',o.quote?[['quote','Orçamento']]:[['os','Ordem de serviço'],['quote','Orçamento']],o.quote?'quote':'os')+`
  <style>
  .dialog:has(#paperChoice){max-width:720px}
  .printBlocks{border:0;min-width:0;padding:0;margin:20px 0 10px}
@@ -850,7 +891,7 @@ function printMenu(o){
  async function run(labels){
   const btn=$('#printNow')
   if(btn.disabled)return
-  const size=format()==='thermal'?$('#rollChoice input:checked').value:format(),title=$('[name=title]').value==='quote'?'Orçamento':'Ordem de serviço'
+  const size=format()==='thermal'?$('#rollChoice input:checked').value:format(),title=o.quote||$('[name=title]').value==='quote'?'Orçamento':'Ordem de serviço'
   const thermal=['58','80'].includes(size),full=!labels&&size==='A4'
   btn.disabled=true
   let output
@@ -886,7 +927,7 @@ function printMenu(o){
  $('#labels').onclick=()=>run(true);$('#printNow').onclick=()=>run(false)
 }
 function shareMenu(o){
- modal('Compartilhar pelo WhatsApp',selectField('Documento','title',[['os','Ordem de serviço'],['quote','Orçamento']],'os')+field('WhatsApp com DDD','phone',o.client.whatsapp||o.client.phone,'tel')+'<p>Revise a mensagem no WhatsApp antes de enviar.</p><button class="button app-primary" id="shareNow">Abrir WhatsApp</button>')
+ modal('Compartilhar pelo WhatsApp',selectField('Documento','title',o.quote?[['quote','Orçamento']]:[['os','Ordem de serviço'],['quote','Orçamento']],o.quote?'quote':'os')+field('WhatsApp com DDD','phone',o.client.whatsapp||o.client.phone,'tel')+'<p>Revise a mensagem no WhatsApp antes de enviar.</p><button class="button app-primary" id="shareNow">Abrir WhatsApp</button>')
  $('#shareNow').onclick=()=>{
   let n=$('[name=phone]').value.replace(/\D/g,'')
   if(n.length===10||n.length===11)n='55'+n
@@ -914,7 +955,7 @@ function itemTitle(l){
 }
 function receipt(o){
  if(!o.cars)return legacyReceipt(o)
- return '<article class="paper"><h3>'+esc(db.name)+'</h3>'+esc(db.contact)+'<p>Ordem de serviço · '+osNo(o)+' · '+(o.cancelled?'Cancelada':o.delivered?'Entregue':o.done?'Finalizada':'Em andamento')+'<br>Entrada '+dateBR(o.date)+' '+esc(o.opened?.slice(11))+' · '+esc(o.local||'Interno')+(o.closed?' · Fechamento '+esc(o.closed):'')+'</p><b>Cliente</b><p>'+[o.client.name,o.client.phone,o.client.doc,o.client.email].filter(Boolean).map(esc).join(' · ')+'</p>'+o.cars.map(v=>'<b>'+esc(carLabel(v))+'</b><p>'+[v.color,v.km&&v.km+' km'].filter(Boolean).map(esc).join(' · ')+'</p>'+table(['Descrição','Qtd.','Unitário','Desc.','Total'],o.items.filter(l=>l.vehicle===v.id).map(l=>tr(esc(itemDescriptionForPrint(l)),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)))))+'<p style="white-space:pre-wrap">'+[v.notes].filter(Boolean).map(esc).join('\n')+'</p>').join('')+'<p>Adicional '+esc(o.extraName)+' '+brl(o.extra)+' · Desconto geral '+brl(o.discount)+'</p><div class="cart-total">Total <span>'+brl(o.total)+'</span></div><div class="sign">Assinatura do cliente</div><small>Documento sem valor fiscal.</small></article>'
+ return '<article class="paper"><h3>'+esc(db.name)+'</h3>'+esc(db.contact)+'<p>'+(o.quote?'Orçamento · '+osNo(o):'Ordem de serviço · '+osNo(o)+' · '+(o.cancelled?'Cancelada':o.delivered?'Entregue':o.done?'Finalizada':'Em andamento'))+'<br>Entrada '+dateBR(o.date)+' '+esc(o.opened?.slice(11))+' · '+esc(o.local||'Interno')+(o.closed?' · Fechamento '+esc(o.closed):'')+'</p><b>Cliente</b><p>'+[o.client.name,o.client.phone,o.client.doc,o.client.email].filter(Boolean).map(esc).join(' · ')+'</p>'+o.cars.map(v=>'<b>'+esc(carLabel(v))+'</b><p>'+[v.color,v.km&&v.km+' km'].filter(Boolean).map(esc).join(' · ')+'</p>'+table(['Descrição','Qtd.','Unitário','Desc.','Total'],o.items.filter(l=>l.vehicle===v.id).map(l=>tr(esc(itemDescriptionForPrint(l)),l.qty,brl(l.price),brl(l.discount),brl(costLine(l)))))+'<p style="white-space:pre-wrap">'+[v.notes].filter(Boolean).map(esc).join('\n')+'</p>').join('')+'<p>Adicional '+esc(o.extraName)+' '+brl(o.extra)+' · Desconto geral '+brl(o.discount)+'</p><div class="cart-total">Total <span>'+brl(o.total)+'</span></div><div class="sign">Assinatura do cliente</div><small>Documento sem valor fiscal.</small></article>'
 }
 function legacyReceipt(o){
  const c=o.client,v=o.car
