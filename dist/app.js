@@ -339,8 +339,8 @@ function payNames(){
  }
  return [...new Map(names.filter(osNorm).reverse().map(n=>[osNorm(n),n])).values()].sort((a,b)=>a.localeCompare(b,'pt-BR'))
 }
-function mechanicSelect(selected,onchange=''){
- return '<label><span class="form-label">Mecânico</span><select class="input" name="mechanic" onchange="'+onchange+'"><option value="">Todos os mecânicos</option>'+payNames().map(n=>'<option value="'+esc(n)+'" '+(osNorm(n)===osNorm(selected)?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>'
+function mechanicSelect(selected,onchange='',names=payNames()){
+ return '<label><span class="form-label">Mecânico</span><select class="input" name="mechanic" onchange="'+onchange+'"><option value="">Todos os mecânicos</option>'+names.map(n=>'<option value="'+esc(n)+'" '+(osNorm(n)===osNorm(selected)?'selected':'')+'>'+esc(n)+'</option>').join('')+'</select></label>'
 }
 function wageGroup(name,range={}){
  const same=p=>osNorm(p.name)===osNorm(name)
@@ -364,22 +364,37 @@ function wageGroup(name,range={}){
  const value=!count||!rule?0:rule.mode==='percent'?money(base*rule.rate/100):rule.value
  return {name,count,base,value,orders,rule}
 }
+function wageVisible(name){
+ return !(db.payRules||[]).some(r=>r.hidden&&osNorm(r.name)===osNorm(name))
+}
+async function removeWageCard(index){
+ const name=payNames()[index]
+ if(!name||conflict||!wageVisible(name))return
+ if(!confirm('Remover '+name+' desta aba? Os valores pendentes sairão dos totais até você adicionar o mecânico novamente pelo botão +. O cadastro, as OS e os acertos anteriores serão mantidos.'))return
+ const rule=(db.payRules??=[]).find(r=>osNorm(r.name)===osNorm(name))
+ if(rule)rule.hidden=true
+ else db.payRules.push({name,mode:'pending',hidden:true})
+ wageFilter.person=''
+ save();await queue
+ if(!conflict){render();toast('Bloco removido. Use + para adicioná-lo novamente.')}
+}
 function wageGroups(){
- return payNames().map(name=>wageGroup(name)).filter(g=>g.count||g.rule||(db.payRules||[]).some(p=>osNorm(p.name)===osNorm(g.name)))
+ return payNames().filter(wageVisible).map(name=>wageGroup(name)).filter(g=>g.count||g.rule||(db.payRules||[]).some(p=>osNorm(p.name)===osNorm(g.name)))
 }
 function generalPay(){
  return money([...wageGroups(),...(db.wageSettlements||[])].reduce((s,g)=>s+g.value,0))
 }
 function mechanicPayments(){
  const names=payNames()
+ if(wageFilter.person&&!wageVisible(wageFilter.person))wageFilter.person=''
  const groups=wageFilter.person?[wageGroup(wageFilter.person,wageFilter)]:wageGroups().map(g=>wageGroup(g.name,wageFilter))
  const add='<button class="button app-primary pay-add" title="Acrescentar mecânico" aria-label="Acrescentar mecânico" onclick="wageEditor()">+</button>'
- const filters='<div class="panel toolbar" style="align-items:end;margin-bottom:16px">'+mechanicSelect(wageFilter.person,'wageFilter.person=this.value;render()')+field('Abertura da OS · de','from',wageFilter.from,'date','onchange="wageFilter.from=this.value;render()"')+field('Até','to',wageFilter.to,'date','onchange="wageFilter.to=this.value;render()"')+rowAction('Limpar filtros',"wageFilter={person:'',from:'',to:''};render()")+'</div>'
+ const filters='<div class="panel toolbar" style="align-items:end;margin-bottom:16px">'+mechanicSelect(wageFilter.person,'wageFilter.person=this.value;render()',names.filter(wageVisible))+field('Abertura da OS · de','from',wageFilter.from,'date','onchange="wageFilter.from=this.value;render()"')+field('Até','to',wageFilter.to,'date','onchange="wageFilter.to=this.value;render()"')+rowAction('Limpar filtros',"wageFilter={person:'',from:'',to:''};render()")+'</div>'
  const cards=groups.map(g=>{
   const i=names.indexOf(g.name),rule=g.rule
   const mode=!rule?'Defina a porcentagem ou o valor fixo':rule.mode==='percent'?rule.rate+'% da mão de obra':'Valor fixo por acerto · '+brl(rule.value)
   return `<article class="panel pay-card">
-   <div class="pay-name"><h3>Pagamento de ${esc(g.name)}</h3>${rowAction('Configurar','wageEditor('+i+')')}</div>
+   <div class="pay-name"><h3>Pagamento de ${esc(g.name)}</h3><div style="display:flex;gap:8px;flex-wrap:wrap">${rowAction('Configurar','wageEditor('+i+')')}${rowAction('Remover','removeWageCard('+i+')')}</div></div>
    <div class="pay-name"><span>Carros a pagar</span><strong>${g.count}</strong></div>
    <div class="pay-name"><span>Mão de obra das OS pagas</span><strong>${brl(g.base)}</strong></div>
    <small>${mode}</small>
@@ -394,7 +409,7 @@ function mechanicPayments(){
 }
 function wageEditor(index){
  const names=payNames(),name=names[index]
- const available=names.filter(n=>!(db.payRules||[]).some(p=>osNorm(p.name)===osNorm(n)))
+ const available=names.filter(n=>!wageVisible(n)||!(db.payRules||[]).some(p=>osNorm(p.name)===osNorm(n)))
  const options=available.map(n=>[String(names.indexOf(n)),n])
  const rule=name?wageGroup(name).rule:null
  modal(name?'Configurar '+esc(name):'Acrescentar mecânico',`<form class="pay-editor" id="wageForm">
@@ -419,7 +434,7 @@ function wageEditor(index){
   const newName=!name&&f.person.value==='new'
   const person=name||(newName?f.newName.value.trim():names[f.person.value])
   if(!person||(newName&&names.some(n=>osNorm(n)===osNorm(person)))){$('#wageError').textContent='Selecione um mecânico ou informe um novo nome.';return}
-  const rule=!name?{name:person,mode:"pending"}:{name:person,mode:f.mode.value,rate:num(f.rate.value),value:money(num(f.amount.value))}
+  const rule=!name?{mode:"pending",...(db.payRules||[]).find(r=>osNorm(r.name)===osNorm(person)),name:person,hidden:false}:{name:person,mode:f.mode.value,rate:num(f.rate.value),value:money(num(f.amount.value))}
   if(newName)(db.mechanics??=[]).push(person)
   db.payRules=[rule,...(db.payRules||[]).filter(r=>osNorm(r.name)!==osNorm(person))]
   form.inert=true;save();await queue
