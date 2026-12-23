@@ -173,7 +173,21 @@ async function removeMechanic(index){
 }
 function carsPage(){return head('Veículos','Consulte o histórico por placa ou proprietário.',button('+ Novo veículo','carForm()'))+panel('Veículos cadastrados','',searchBox('Buscar placa, modelo ou cliente...')+table(['Placa','Marca e modelo','Ano','Cliente','Ordens',''],db.cars.filter(c=>matches(c.plate,c.brand,c.model,owner(c.customer))).map(c=>tr(esc(c.plate),esc([c.brand,c.model].filter(Boolean).join(' ')),esc(c.year),esc(owner(c.customer)),periodRows(db.orders).filter(o=>(o.cars||[o.car]).some(v=>v.id===c.id)).length,rowAction('Editar',"carForm('"+c.id+"')")+' '+rowAction('Histórico',"historyCar('"+c.id+"')")))))}
 function historyCar(id){modal('Histórico do veículo',orderTable(periodRows(db.orders).filter(o=>(o.cars||[o.car]).some(v=>v.id===id))))}
-function carForm(id,customer){if(!db.customers.length)return customerForm();let c=find(db.cars,id)||{};editForm(id?'Editar veículo':'Novo veículo',selectField('Cliente','customer',db.customers.map(x=>[x.id,x.name]),c.customer||customer)+vehicleFields(c)+field('Cor','color',c.color),f=>{f.plate=clean(f.plate);if(!validVehicle(f)) {toast("Selecione um modelo da marca escolhida.");return false}if(!f.plate||db.cars.some(v=>v.plate===f.plate&&v.id!==id)){toast('Confira o modelo e a placa. A placa deve ser única.');return false}if(id)Object.assign(c,f);else db.cars.push({...f,id:uid()})});bindVehicles($('.dialog form'))(c)}
+const carColors=['Amarelo','Azul','Bege','Branco','Bronze','Cinza','Dourado','Laranja','Marrom','Prata','Preto','Rosa','Roxo','Verde','Vermelho','Vinho']
+function baseColor(value){
+ const words=osNorm(value).split(/[^a-z]+/)
+ const aliases={grafite:'Cinza',chumbo:'Cinza',bordo:'Vinho',violeta:'Roxo'}
+ for(const word of words){
+  const match=carColors.find(c=>osNorm(c)===word||osNorm(c).replace(/o$/,'a')===word)
+  if(match)return match
+  if(Object.hasOwn(aliases,word))return aliases[word]
+ }
+ return ''
+}
+function colorField(value='',required=true){
+ return selectField('Cor','color',carColors.map(c=>[c,c]),baseColor(value),'',required)
+}
+function carForm(id,customer){if(!db.customers.length)return customerForm();let c=find(db.cars,id)||{};editForm(id?'Editar veículo':'Novo veículo',selectField('Cliente','customer',db.customers.map(x=>[x.id,x.name]),c.customer||customer)+vehicleFields(c)+colorField(c.color,false),f=>{f.plate=clean(f.plate);if(!validVehicle(f)) {toast("Selecione um modelo da marca escolhida.");return false}if(!f.plate||db.cars.some(v=>v.plate===f.plate&&v.id!==id)){toast('Confira o modelo e a placa. A placa deve ser única.');return false}if(id)Object.assign(c,f);else db.cars.push({...f,id:uid()})});bindVehicles($('.dialog form'))(c)}
 let osCriteria={client:'',vehicle:'',mechanic:''},osDays=new Set()
 const osNorm=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
 function osMatches(o,range=periodRange()){
@@ -394,12 +408,37 @@ function quotesPage(){
  return head('Orçamentos','Consulte e edite propostas sem movimentar o estoque ou gerar cobranças.',button('+ Novo orçamento','newQuote()'))+
  panel('Histórico de orçamentos','','<div class="toolbar">'+searchBox('Buscar orçamento, cliente ou placa...')+'</div>'+
  table(['Orçamento','Cliente','Veículo','Total','Ações'],list.map(q=>tr('<b>'+osNo(q)+'</b><br>'+dateBR(q.date),esc(q.client.name),q.cars.map(v=>esc(carLabel(v))).join('<br>'),brl(q.total),
- '<div class="actions">'+rowAction('Ver orçamento',"viewQuote('"+q.id+"')")+rowAction('Editar',"newQuote('"+q.id+"')")+'</div>')),'Nenhum orçamento encontrado.'))
+ '<div class="actions">'+rowAction('Ver orçamento',"viewQuote('"+q.id+"')")+rowAction('Editar',"newQuote('"+q.id+"')")+rowAction('Transformar em OS',"convertQuote('"+q.id+"')")+'</div>')),'Nenhum orçamento encontrado.'))
+}
+async function convertQuote(id){
+ const q=find(db.quotes||[],id)
+ if(!q||conflict)return
+ const opened=localClock()
+ const order={...structuredClone(q),id:uid(),no:db.next,opened,date:opened.slice(0,10),
+  sourceQuote:{id:q.id,no:q.no,date:q.date,opened:q.opened}}
+ delete order.quote
+ const before={orders:db.orders,quotes:db.quotes,next:db.next}
+ db.orders=[order,...db.orders]
+ db.quotes=db.quotes.filter(x=>x.id!==id)
+ db.next++
+ try{
+  save()
+  await queue
+  if(conflict){Object.assign(db,before);return}
+ }catch{
+  Object.assign(db,before)
+  toast('Não foi possível salvar a OS. O orçamento foi mantido.')
+  return
+ }
+ closeModal()
+ openApp('ordens')
+ newOrder(order.id)
+ toast(osNo(q)+' convertido em '+osNo(order)+'.')
 }
 function viewQuote(id){
  const q=find(db.quotes||[],id)
  if(!q)return
- modal(osNo(q),receipt(q)+'<div class="modal-actions">'+button('Editar',"newQuote('"+id+"')",'secondary')+button('Imprimir',"printMenu(find(db.quotes,'"+id+"'))",'secondary')+button('WhatsApp',"shareMenu(find(db.quotes,'"+id+"'))")+'</div>')
+ modal(osNo(q),receipt(q)+'<div class="modal-actions">'+button('Editar',"newQuote('"+id+"')",'secondary')+button('Imprimir',"printMenu(find(db.quotes,'"+id+"'))",'secondary')+button('WhatsApp',"shareMenu(find(db.quotes,'"+id+"'))",'secondary')+button('Transformar em OS',"convertQuote('"+id+"')")+'</div>')
  $('.dialog').style.maxWidth='780px'
 }
 function storeDocument(o){
@@ -509,13 +548,13 @@ function newOrder(id,step=id?2:0,quote=false){
   if(s===1){
    const garage=db.cars.filter(x=>x.customer===c.id)
    stage.innerHTML=`<div class="split"><form id="caradd"><h3>Veículo do cliente</h3>${selectField('Cadastro','registered',[['new','Novo veículo'],...garage.map(x=>[x.id,carLabel(x)])],'new')}
-    <div class="form-grid">${vehicleFields()+field('Cor','color','','text','required')+field('KM atual (opcional)','km','','number','min="0"')}</div>
+    <div class="form-grid">${vehicleFields()+colorField()+field('KM atual','km','','number','min="0"')}</div>
     <details><summary>Campos personalizados</summary>${area('custom','Informações adicionais do veículo','')}</details><label><input type="checkbox" name="remember" disabled autocomplete="off"> Salvar no cadastro do cliente</label>
     <div class="modal-actions"><button class="button app-primary">${quote?'Adicionar ao orçamento':'Adicionar à OS'}</button></div></form>
     <div><h3>${quote?'Veículos do orçamento':'Veículos da ordem'}</h3>${table(['Marca','Modelo','Placa',''],o.cars.map((x,i)=>tr(esc(x.brand),esc(x.model),esc(x.plate),act('Remover','remove'+i))))}${v?act('Serviços e produtos','next','app-primary'):''}</div></div>`
    const car=$('#caradd')
    const fillVehicle=bindVehicles(car);fillVehicle()
-   car.elements.registered.onchange=e=>{const x=find(garage,e.target.value)||{};fillVehicle(x);for(let k of ['plate','color','km','custom'])car.elements[k].value=x[k]??''}
+   car.elements.registered.onchange=e=>{const x=find(garage,e.target.value)||{};fillVehicle(x);car.elements.color.value=baseColor(x.color);for(let k of ['plate','km','custom'])car.elements[k].value=x[k]??''}
    car.onsubmit=e=>{e.preventDefault();let {registered,remember,...f}=val(car);f.plate=clean(f.plate)
     if(!validVehicle(f))return toast("Selecione um modelo da marca escolhida.")
     if(!f.plate||!f.color||o.cars.some(x=>x.plate===f.plate)||db.cars.some(x=>x.plate===f.plate&&x.id!==registered))return toast('Confira os campos e se a placa já está cadastrada.')
@@ -537,7 +576,7 @@ function newOrder(id,step=id?2:0,quote=false){
    <div id="info" class="fields">${mechanicField+selectField('Status','status',[['open','Em espera'],['work','Em andamento'],['ready','Serviço finalizado']],v.status||'work')+field('KM atual','km',v.km,'number','min="0"')+area('internal','Anotações internas · privadas',v.internal)+area('notes','Observações na nota',v.notes)}</div>
    <div class="toolbar">${act('Fotos ('+(v.photos||[]).length+')','photos')+act('Desfazer alterações','undo')}</div>
    <form id="lineform"><h3>Produtos e serviços</h3><div class="fields">${field('Pesquisar cadastro','lookupItem','','search','autocomplete="off" placeholder="Buscar por nome"')}
-   ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque'],['customer','Fornecida pelo cliente']],'service')+'<div id="supplierBox">'+'<label><span class="form-label">Auto Peça</span><select name="supplier" class="input"></select></label>'+act('+ Cadastrar Auto Peça','saveSupplier')+'</div>'+field('Descrição (opcional)','itemDescription','','text','placeholder="Pode deixar em branco"')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')}
+   ${selectField('Tipo','kind',[['service','Serviço'],['part','Peça do estoque'],['external','Peça externa · sem estoque'],['customer','Fornecida pelo cliente']],'service')+'<div id="supplierBox">'+'<label><span class="form-label">Auto Peça</span><select name="supplier" class="input"></select></label>'+act('+ Cadastrar Auto Peça','saveSupplier')+'</div>'+field('Descrição','itemDescription','','text','placeholder="Pode deixar em branco"')+field('Quantidade','qty',1,'number','min="1" required')+field('Valor unitário (R$)','price',0,'number','min="0" step=".01" required')+field('Desconto do item (R$)','discount',0,'number','min="0" step=".01" required')}
    ${selectField('Lado','side',[['Direito','Direito'],['Esquerdo','Esquerdo']],'','',false)+selectField('Posição','position',[['Dianteiro','Dianteiro'],['Traseiro','Traseiro']],'','',false)}</div>
    <div class="toolbar"><b id="preview"></b><div class="actions">${act('+ Novo produto ou serviço','create')}${act('Limpar','clear')}<button class="button app-primary small">Adicionar item</button></div></div></form>
    <div id="listed"></div>
