@@ -37,7 +37,21 @@ function dayOffset(iso,n){
  d.setDate(d.getDate()+n)
  return d.toLocaleDateString('sv-SE')
 }
-function periodRange(rule=db.datePeriod||{},now=today()){
+const tabPeriods=new Map()
+function periodRule(tab=page){
+ return tabPeriods.get(tab)||db.datePeriod||{mode:'all'}
+}
+function applyPeriod(tab,rule){
+ const global=tab==='configuracoes'
+ if(global){
+  db.datePeriod=rule
+  tabPeriods.clear()
+ }else if(rule.mode==='default')tabPeriods.delete(tab)
+ else tabPeriods.set(tab,rule)
+ if(global||tab==='ordens')osDays.clear()
+ if(global||tab==='pagamento-mecanicos')wageFilter.from=wageFilter.to=''
+}
+function periodRange(rule=periodRule(),now=today()){
  const d=new Date(now+'T12:00:00'),month=now.slice(0,8)
  const end=dayOffset(month+'01',new Date(d.getFullYear(),d.getMonth()+1,0).getDate()-1)
  if(rule.mode==='month')return {from:month+'01',to:end}
@@ -56,31 +70,35 @@ function inRange(date,r){
 }
 function periodRows(rows,r=periodRange()){return r.from||r.to?rows.filter(t=>inRange(t.date,r)):rows}
 function dateControl(){
- const text='Delimitante padrão de data'
- modal(text,'<form id="periodForm">'+selectField('Período','mode',[['all','Todas as datas'],['week','Dias da semana'],['half','15 dias · quinzena atual'],['month','Mês atual']],db.datePeriod?.mode||'all')+'<div id="weekFields" class="form-grid" style="margin-top:16px">'+['start','end'].map((k,i)=>selectField(i?'Até':'De',k,periodDays.map((v,j)=>[String(j),v]),String(db.datePeriod?.[k]??(i?5:1)))).join('')+'</div><p class="subtle" id="periodPreview" aria-live="polite"></p>'+formActions('Salvar período')+'</form>')
+ const tab=page,global=tab==='configuracoes',current=periodRule(tab)
+ const text=global?'Delimitante padrão de data':'Período desta aba'
+ const options=global?[]:[['default','Usar padrão de Configurações']]
+ const selected=global||tabPeriods.has(tab)?current.mode:'default'
+ modal(text,'<form id="periodForm">'+selectField('Período','mode',[...options,['all','Todas as datas'],['week','Dias da semana'],['half','15 dias · quinzena atual'],['month','Mês atual']],selected)+'<div id="weekFields" class="form-grid" style="margin-top:16px">'+['start','end'].map((k,i)=>selectField(i?'Até':'De',k,periodDays.map((v,j)=>[String(j),v]),String(current[k]??(i?5:1)))).join('')+'</div><p class="subtle" id="periodPreview" aria-live="polite"></p>'+formActions('Salvar período')+'</form>')
  const form=$('#periodForm'),read=()=>Object.fromEntries(new FormData(form))
  function preview(){
-  const rule=read()
-  $('#weekFields').hidden=rule.mode!=='week'
+  const choice=read(),rule=choice.mode==='default'?(db.datePeriod||{}):choice
+  $('#weekFields').hidden=choice.mode!=='week'
   $('#periodPreview').textContent=({week:'Intervalo semanal mais recente. ',half:'Do dia 1 ao 15 ou do dia 16 ao fim do mês. ',month:'Mês completo. '}[rule.mode]||'')+periodLabel(periodRange(rule))
  }
  form.onchange=preview;preview()
  form.onsubmit=async e=>{
   e.preventDefault()
   if(conflict||form.inert)return
-  db.datePeriod=read()
-  osDays.clear();wageFilter.from=wageFilter.to=''
-  form.inert=true;save();await queue
-  if(!conflict){closeModal();render();toast('Período padrão salvo.')}
+  applyPeriod(tab,read())
+  if(global){form.inert=true;save();await queue}
+  if(!conflict){closeModal();render();toast(global?'Período padrão salvo.':'Período aplicado nesta aba.')}
  }
 }
 function periodNotice(){
  if(!['inicio','ordens','pagamentos','pagamento-mecanicos','financeiro','vendas','relatorios','carros','mecanicos'].includes(page))return ''
- if(page==='ordens'&&osDays.size)return ''
- if(page==='pagamento-mecanicos'&&(wageFilter.from||wageFilter.to))return ''
- const range=periodRange()
- if(!range.from)return ''
- return '<div class="toolbar" style="margin-bottom:16px"><span class="subtle">Período · '+periodLabel(range)+'</span>'+rowAction('Alterar período padrão','dateControl()')+'</div>'
+ let label=periodLabel()
+ if(page==='ordens'&&osDays.size)label=osDays.size===1?dateBR([...osDays][0]):osDays.size+' dias selecionados'
+ if(page==='pagamento-mecanicos'&&(wageFilter.from||wageFilter.to)){
+  const {from,to}=wageFilter
+  label=from&&to?periodLabel(wageFilter):from?'A partir de '+dateBR(from):'Até '+dateBR(to)
+ }
+ return '<div class="toolbar" style="margin-bottom:16px"><span class="subtle">Período · '+label+'</span>'+rowAction('Alterar período','dateControl()')+'</div>'
 }
 function totalSales(){return periodRows(db.sales).reduce((s,v)=>s+v.total,0)}
 function cash(){return totalSales()+db.transactions.reduce((s,t)=>s+(t.type==='entrada'?t.value:-t.value),0)}
