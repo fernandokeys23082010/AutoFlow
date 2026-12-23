@@ -2,13 +2,34 @@ const $=s=>document.querySelector(s), brl=n=>Number(n||0).toLocaleString('pt-BR'
 const seed=()=>({name:'GarageOS',products:[],customers:[],cars:[],orders:[],sales:[],transactions:[],next:1});
 let db=JSON.parse(localStorage.getItem('oficina-v1')||'null')||seed(),page='inicio',cart={},query='',filter='todos',cartCustomer='',cartPayment='Pix',toastTimer;
 function toast(s){$('#toast').textContent=s;$('#toast').classList.add('visible');clearTimeout(toastTimer);toastTimer=setTimeout(()=>$('#toast').classList.remove('visible'),3000)}
+const menuPaths={
+ inicio:'M3 10 12 2l9 8v11h-6v-7H9v7H3z',
+ ordens:'M8 5H5v17h14V5h-3M8 3h8v4H8zM8 12l1 1 2-2m3 1h2m-8 5 1 1 2-2m3 1h2',
+ clientes:'M12 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 21v-2a6 5 0 0 1 12 0v2M16 5a4 4 0 0 1 0 7m1 3q5 1 5 6',
+ carros:'M3 11l3-6h12l3 6v9h-3v-3H6v3H3zM2 9l2 2h16l2-2M6 14h2m8 0h2',
+ mecanicos:'M4 10h16M6 10a6 6 0 0 1 12 0m-6-7v4M7 10a5 5 0 0 0 10 0M3 22q0-5 6-5l3 3 3-3q6 0 6 5',
+ produtos:'M2 7l10-5 10 5v10l-10 5-10-5zM2 7l10 5L22 7M12 12v10M7 4.5l10 5v4',
+ pecas:'M6 2h12l5 10-5 10H6L1 12zM16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0',
+ servicos:'M21 6l-5 5-3-3 5-5a6 6 0 0 0-8 7L3 17a3 3 0 0 0 4 4l7-7a6 6 0 0 0 7-8Z',
+ pagamentos:'M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2ZM2 10h20M6 15h4',
+ 'pagamento-mecanicos':'M14 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M2 21q0-7 10-6m8-3h-3a2 2 0 0 0 0 4h2a2 2 0 0 1 0 4h-4m3-10v2m0 8v2',
+ financeiro:'M3 3v18h18M6 15l5-6 4 3 6-8m-6 0h6v6',
+ pdv:'M2 3h3l3 13h11l3-10H6M10 20a1 1 0 1 1-2 0 1 1 0 1 1 2 0m10 0a1 1 0 1 1-2 0 1 1 0 1 1 2 0',
+ vendas:'M5 2l3 2 4-2 4 2 3-2v20l-3-2-4 2-4-2-3 2zM9 9h6m-6 4h6',
+ relatorios:'M3 21V11h4v10zM10 21V3h4v18zM17 21V7h4v14z',
+ catalogo:'M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14',
+ configuracoes:'M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0m6 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0m-6 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0'
+}
+function menuIcon(key){
+ return '<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" style="flex:none;margin:0 2px" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="'+menuPaths[key]+'"/></svg>'
+}
 const nav=[['inicio','⌂','Início'],['ordens','▤','Ordens de serviço'],['clientes','♙','Clientes'],['carros','◉','Veículos'],['mecanicos','♟','Mecânicos'],['produtos','◈','Estoque de peças'],['pecas','▦','Peças cadastradas'],['servicos','⚒','Serviços cadastrados'],['pagamentos','◫','Pagamentos'],['pagamento-mecanicos','$','Pagamento dos mecânicos'],['financeiro','$','Financeiro'],['pdv','▦','Venda de peças'],['vendas','▤','Vendas'],['relatorios','▥','Relatórios'],['catalogo','▧','Catálogo'],['configuracoes','⚙','Configurações']];
 const titleOf=p=>nav.find(x=>x[0]===p)?.[2]||'Visão geral';
 function openApp(p='inicio'){if(!nav.some(n=>n[0]===p))p='inicio';location.hash='app/'+p;showApp(p)}
 function showApp(p){page=p;query='';filter='todos';$('#landing').hidden=true;$('#app').hidden=false;render();window.scrollTo(0,0)}
 function home(){location.hash='inicio';$('#app').hidden=true;$('#landing').hidden=false;window.scrollTo(0,0)}
 window.addEventListener('hashchange',()=>{if(location.hash.startsWith('#app/')){const p=location.hash.slice(5);if(nav.some(n=>n[0]===p)&&($('#app').hidden||p!==page))showApp(p)}else if(!$('#app').hidden){openApp()}});
-function render(){if(connected&&!sessionToken)return;const content=({inicio:workshopHome,pecas:registeredItems,servicos:registeredItems,pagamentos:payments,'pagamento-mecanicos':mechanicPayments,ordens:ordersPage,carros:carsPage,mecanicos:mechanicsPage,dashboard:dashboard,pdv:pdv,vendas:salesPage,produtos:products,financeiro:finance,clientes:customers,relatorios:reports,catalogo:catalog,configuracoes:settings}[page]||dashboard)();$('#app').innerHTML='<div class="app-shell"><aside class="sidebar" id="sidebar"><a class="brand" href="#app/inicio" onclick="openApp()"><span class="mark"><i></i><i></i><i></i></span><span>GarageOS<span class="brand-dot">.</span><small>OFICINA</small></span></a><div class="workspace"><div id="sidebarLogo" style="flex:none">'+workshopLogo(true)+'</div><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(db.name)+'</strong><small>Oficina mecânica</small></div></div><div class="nav-label">GESTÃO COMERCIAL</div>'+nav.map(n=>'<button class="side-link '+(page===n[0]?'active':'')+'" onclick="openApp(\''+n[0]+'\')"><span>'+n[1]+'</span>'+n[2]+'</button>').join('')+'</aside><div class="app-main"><header class="app-top"><div><button class="mobile-side-toggle" aria-label="Menu" onclick="document.querySelector(\'.sidebar\').classList.toggle(\'open\')">☰</button><span class="crumb">Gestão / '+titleOf(page)+'</span></div><div class="app-top-right">'+workshopLogo()+'</div></header><main class="app-content">'+content+'</main></div></div>'}
+function render(){if(connected&&!sessionToken)return;const content=({inicio:workshopHome,pecas:registeredItems,servicos:registeredItems,pagamentos:payments,'pagamento-mecanicos':mechanicPayments,ordens:ordersPage,carros:carsPage,mecanicos:mechanicsPage,dashboard:dashboard,pdv:pdv,vendas:salesPage,produtos:products,financeiro:finance,clientes:customers,relatorios:reports,catalogo:catalog,configuracoes:settings}[page]||dashboard)();$('#app').innerHTML='<div class="app-shell"><aside class="sidebar" id="sidebar"><a class="brand" href="#app/inicio" onclick="openApp()"><span class="mark"><i></i><i></i><i></i></span><span>GarageOS<span class="brand-dot">.</span><small>OFICINA</small></span></a><div class="workspace"><div id="sidebarLogo" style="flex:none">'+workshopLogo(true)+'</div><div style="min-width:0;overflow-wrap:anywhere"><strong>'+esc(db.name)+'</strong><small>Oficina mecânica</small></div></div><div class="nav-label">GESTÃO COMERCIAL</div>'+nav.map(n=>'<button class="side-link '+(page===n[0]?'active':'')+'" onclick="openApp(\''+n[0]+'\')">'+menuIcon(n[0])+''+n[2]+'</button>').join('')+'</aside><div class="app-main"><header class="app-top"><div><button class="mobile-side-toggle" aria-label="Menu" onclick="document.querySelector(\'.sidebar\').classList.toggle(\'open\')">☰</button><span class="crumb">Gestão / '+titleOf(page)+'</span></div><div class="app-top-right">'+workshopLogo()+'</div></header><main class="app-content">'+content+'</main></div></div>'}
 const head=(t,sub,btn='')=>'<div class="page-head"><div><h1>'+t+'</h1><p>'+sub+'</p></div>'+btn+'</div>', button=(t,action,cls='app-primary')=>'<button class="button '+cls+'" onclick="'+action+'">'+t+'</button>', metric=(t,v,n,ic)=>'<div class="metric"><div class="metric-top"><span>'+t+'</span><span class="metric-icon">'+ic+'</span></div><strong>'+v+'</strong><small>'+n+'</small></div>', panel=(title,sub,body,extra='')=>'<section class="panel"><div class="panel-head"><div><h3>'+title+'</h3>'+(sub?'<p>'+sub+'</p>':'')+'</div>'+extra+'</div>'+body+'</section>', table=(headers,rows,empty='Nenhum registro encontrado.')=>'<div class="table-wrap"><table><thead><tr>'+headers.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+(rows.length?rows.join(''):'<tr><td class="empty" colspan="'+headers.length+'">'+empty+'</td></tr>')+'</tbody></table></div>', tr=(...cells)=>'<tr>'+cells.map(c=>'<td>'+c+'</td>').join('')+'</tr>', tag=(text,cls='')=>'<span class="tag '+cls+'">'+text+'</span>', rowAction=(text,action)=>'<button class="icon-btn" onclick="'+action+'">'+text+'</button>';
 function totalSales(){return db.sales.reduce((s,v)=>s+v.total,0)}
 function cash(){return totalSales()+db.transactions.reduce((s,t)=>s+(t.type==='entrada'?t.value:-t.value),0)}
@@ -246,20 +267,43 @@ function workshopHome(){
  </style><div class="home-grid"><div class="home-heading"><h1>${esc(db.name)}</h1><time>${new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"})}</time></div>
  <button class="home-new" onclick="newOrder()"><strong>Criar nova <span>ordem de serviço</span></strong><b>＋ Nova OS</b>
  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 150" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
- <defs><pattern id="lancerMesh" width="6" height="4" patternUnits="userSpaceOnUse"><path d="M0 2L3 0 6 2 3 4Z" stroke="#767b83" stroke-width=".6"/></pattern></defs>
+ <defs>
+ <linearGradient id="bodySilver" x2="0" y2="1"><stop stop-color="#fafcff"/><stop offset=".1" stop-color="#69717e"/><stop offset=".37" stop-color="#afb7c4"/><stop offset=".49" stop-color="#f2f5fc"/><stop offset=".57" stop-color="#757f8e"/><stop offset=".77" stop-color="#424a55"/><stop offset=".93" stop-color="#a5adba"/><stop offset="1" stop-color="#333841"/></linearGradient>
+ <linearGradient id="glass" x2=".32" y2="1"><stop stop-color="#697785"/><stop offset=".5" stop-color="#202731"/><stop offset="1" stop-color="#090c11"/></linearGradient>
+ <linearGradient id="flank"><stop stop-color="#202632"/><stop offset=".16" stop-color="#eef4ff"/><stop offset=".42" stop-color="#919baa"/><stop offset="1" stop-color="#303741"/></linearGradient>
+ <radialGradient id="lens"><stop stop-color="white"/><stop offset=".45" stop-color="#d9edff"/><stop offset=".7" stop-color="#405065"/><stop offset="1" stop-color="#000"/></radialGradient>
+ <pattern id="lancerMesh" width="5" height="3" patternUnits="userSpaceOnUse"><path d="M0 1.5L2.5 0 5 1.5 2.5 3Z" stroke="#606977" stroke-width=".45"/></pattern>
+ </defs>
+ <g stroke="none">
+ <ellipse cx="180" cy="142" rx="148" ry="6" fill="#000" opacity=".54"/>
+ <rect x="51" y="108" width="39" height="36" rx="5" fill="#090a0d"/><rect x="270" y="108" width="39" height="36" rx="5" fill="#090a0d"/>
+ <path fill="url(#bodySilver)" d="M48 126Q44 98 50 74L66 52 96 16Q102 7 180 7T264 16L294 52 310 74Q316 98 312 126L303 134Q180 141 57 134Z"/>
+ <path d="M74 53L101 17Q180 10 259 17L286 53Q180 46 74 53" fill="url(#glass)" stroke="#272d37" stroke-width="3"/>
+ <path d="M105 18L82 49 115 48 185 14Z" fill="#d7edff" opacity=".12"/>
+ <path d="M130 48l-12-21 8-3 31 24M222 48l-10-15 26-12 15 28" fill="#0c1016" opacity=".48"/>
+ <path d="M68 55Q180 43 292 55L238 75H122Z" fill="url(#bodySilver)"/>
  <g id="lancerSide">
- <path d="M180 8Q123 8 99 13L67 52 55 47Q39 43 31 49L34 57 58 61 48 74 46 126 51 133 103 136H180" fill="#1c2129" fill-opacity=".7"/>
- <path d="M180 15L105 19 78 53 180 50M60 61L78 53M51 133V143H90V136M55 125L92 127 109 119M87 58L124 72H180M114 53L141 65H180"/>
- <path d="M58 69L110 78 118 92 68 88Z" fill="#0b1018"/>
- <circle cx="98" cy="85" r="5"/><circle cx="82" cy="83" r="4"/>
- <path d="M61 71L109 79 114 85" stroke="#f4f9ff" stroke-width="3" style="filter:drop-shadow(0 0 3px #d5dae2)"/>
- <path d="M58 100L103 102 94 119 57 120Z" fill="#161b23"/><circle cx="73" cy="110" r="6"/><circle cx="73" cy="110" r="2.5" fill="#f2f7ff"/>
- <path d="M132 56L155 55 160 61 140 61Z" fill="#0d121a" stroke-width="1"/>
+ <path d="M67 56L48 46Q28 43 30 54L34 59 60 62Z" fill="url(#bodySilver)"/>
+ <path d="M33 55L58 57 61 62 34 59Z" fill="#16191f"/>
+ <path d="M69 53L47 83 48 125 58 132 108 130 120 78Z" fill="url(#flank)" opacity=".66"/>
+ <path d="M69 55L119 74 88 58 126 71 165 71 121 73 77 57" fill="#ffffff" opacity=".78"/>
+ <path d="M107 52L135 66H180L142 64Z" fill="#3e4753"/>
+ <path d="M130 55L155 54 161 61 140 61Z" fill="#10141a" stroke="#79828d" stroke-width="1"/>
+ <path d="M56 67L109 76 119 93 68 89Z" fill="#090e15" stroke="#ced6e3" stroke-width="1.6"/>
+ <path d="M62 73L69 87 105 90Z" fill="#626f80"/>
+ <circle cx="98" cy="85" r="6" fill="url(#lens)" stroke="#eef5ff" stroke-width="1"/><circle cx="81" cy="82" r="4.6" fill="url(#lens)"/>
+ <path d="M60 70L108 78 114 87" stroke="#effaff" stroke-width="2.7" style="filter:drop-shadow(0 0 3px #c3ddff)"/>
+ <path d="M55 98L106 101 93 122 55 124Z" fill="#0d1016" stroke="#abb5c1" stroke-width="1"/>
+ <path d="M60 103L100 105M59 118L92 116" stroke="#434953" stroke-width="1"/>
+ <circle cx="74" cy="111" r="8" fill="#202632"/><circle cx="74" cy="111" r="5.6" fill="url(#lens)"/>
+ <path d="M48 124L59 130 93 128 110 121 106 132 56 133Z" fill="#cbd0d8"/>
  </g><use href="#lancerSide" transform="translate(360 0) scale(-1 1)"/>
- <path d="M123 77H237L255 128H105Z" fill="#10151d" stroke-width="3"/>
- <path d="M127 80H233L249 124H111Z" fill="url(#lancerMesh)" stroke="none"/>
- <path d="M118 96H242L246 108H114Z" fill="#10151d" stroke="#838890" stroke-width="1"/>
- <path d="M180 80l4 7-4 7-4-7zM180 94h-8l-4 7h8zM180 94h8l4 7h-8z" fill="#eff4fc" stroke="none"/>
+ <path d="M55 133L105 130H255L305 133 287 137H73Z" fill="#111419"/>
+ <path d="M123 76H237L255 130H105Z" fill="#0a0c10" stroke="#d2d7de" stroke-width="2.5"/>
+ <path d="M127 79H233L249 125H111Z" fill="url(#lancerMesh)"/>
+ <path d="M118 96H242L246 108H114Z" fill="url(#glass)" stroke="#545c67" stroke-width=".8"/>
+ <path d="M180 80l4 7-4 7-4-7zM180 94h-8l-4 7h8zM180 94h8l4 7h-8z" fill="#eff4fc"/>
+ </g>
  </svg></button>
  <h2>Acesso rápido</h2>
  ${tile('clientes',db.customers.length,db.customers.length===1?'cliente cadastrado':'clientes cadastrados')}
