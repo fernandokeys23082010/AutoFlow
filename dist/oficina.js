@@ -182,7 +182,13 @@ function osMatches(o,range=periodRange()){
  if(!includes(o.client.name,osCriteria.client))return false
  return (o.cars||[o.car]).some(v=>includes([carLabel(v),v.color].join(' '),osCriteria.vehicle)&&includes(v.message||v.tech||o.tech,osCriteria.mechanic))
 }
+function defaultOSDays(){
+ const {from,to}=periodRange(),days=new Set()
+ for(let day=from;day&&day<=to;day=dayOffset(day,1))days.add(day)
+ return days
+}
 function osTools(){
+ const marked=osDays.size||defaultOSDays().size
  const count=Object.values(osCriteria).filter(Boolean).length
  return `<style>
  #osPopup{position:fixed;inset:auto;margin:0;padding:16px;width:min(320px,calc(100vw - 16px));max-height:calc(100dvh - 16px);overflow:auto;border:1px solid #ccc;background:white;color:#111;border-radius:12px;box-shadow:0 8px 30px #0002}
@@ -195,11 +201,12 @@ function osTools(){
  #osPopup .os-end{margin-top:14px}
  </style><div class="actions os-tools">
  <button class="icon-btn ${count?'selected':''}" onclick="openOSFilter(this,false)">Filtros${count?' ('+count+')':''}</button>
- <button class="icon-btn ${osDays.size?'selected':''}" onclick="openOSFilter(this,true)">Datas${osDays.size?' ('+osDays.size+')':''}</button>
+ <button class="icon-btn ${marked?'selected':''}" onclick="openOSFilter(this,true)">Datas${marked?' ('+marked+')':''}</button>
  </div><div id="osPopup" popover="auto" role="dialog"></div>`
 }
 function openOSFilter(anchor,dates){
- const pop=$('#osPopup'),draft=new Set(osDays)
+ const defaults=dates?defaultOSDays():new Set()
+ const pop=$('#osPopup'),draft=new Set(osDays.size?osDays:defaults)
  const month=new Date(([...draft].sort()[0]||today()).slice(0,7)+'-01T12:00:00')
  function place(){
   const r=anchor.getBoundingClientRect(),w=pop.offsetWidth,h=pop.offsetHeight
@@ -207,7 +214,7 @@ function openOSFilter(anchor,dates){
   pop.style.top=Math.max(8,Math.min(innerHeight-h-8,r.top>=h-24?r.top-h-6:r.bottom+6))+'px'
  }
  function apply(){
-  if(dates)osDays=draft
+  if(dates)osDays=draft.size===defaults.size&&[...draft].every(d=>defaults.has(d))?new Set():draft
   else osCriteria=Object.fromEntries([...new FormData(pop.querySelector('form'))].map(([k,v])=>[k,v.trim()]))
   pop.hidePopover();render()
  }
@@ -223,7 +230,7 @@ function openOSFilter(anchor,dates){
    content=`<div class="os-row"><button type="button" class="icon-btn" data-shift="-1" aria-label="Mês anterior">‹</button><b>${month.toLocaleDateString('pt-BR',{month:'long',year:'numeric'})}</b><button type="button" class="icon-btn" data-shift="1" aria-label="Próximo mês">›</button></div>
    <div class="os-grid">${'DSTQQSS'.split('').map(d=>'<b>'+d+'</b>').join('')}${'<span></span>'.repeat(month.getDay())}${days.join('')}</div><small>Data de abertura · <span id="marked">${draft.size}</span> dia(s) marcado(s)</small>`
   }else content='<b>Filtrar ordens</b>'+field('Cliente','client',osCriteria.client)+field('Veículo','vehicle',osCriteria.vehicle,'text','placeholder="Placa, marca ou modelo"')+(typeof mechanicSelect==='function'?mechanicSelect(osCriteria.mechanic):field('Mecânico','mechanic',osCriteria.mechanic))
-  pop.innerHTML='<form>'+content+'<div class="os-row os-end"><button type="button" class="icon-btn" id="clearOS">Limpar</button><button class="button small app-primary">Aplicar</button></div></form>'
+  pop.innerHTML='<form>'+content+'<div class="os-row os-end"><button type="button" class="icon-btn" id="clearOS">'+(dates&&defaults.size?'Restaurar padrão':'Limpar')+'</button><button class="button small app-primary">Aplicar</button></div></form>'
   pop.querySelector('form').onsubmit=e=>{e.preventDefault();apply()}
   $('#clearOS').onclick=()=>{draft.clear();pop.querySelectorAll('input,select').forEach(el=>el.value='');apply()}
   pop.querySelectorAll('[data-shift]').forEach(b=>b.onclick=()=>{month.setMonth(month.getMonth()+Number(b.dataset.shift));draw()})
