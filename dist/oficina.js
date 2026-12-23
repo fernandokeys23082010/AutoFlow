@@ -132,7 +132,7 @@ function mechanicNames(){
 function mechanicsPage(){
  const rows=mechanicNames().map((name,i)=>{
   if(!osNorm(name).includes(osNorm(query)))return ''
-  const active=db.orders.filter(o=>!o.done&&!o.cancelled&&!o.removedFromHistory&&(o.cars||[o.car]).some(v=>osNorm(v?.message||v?.mechanic||v?.tech)===osNorm(name))).length
+  const active=periodRows(db.orders).filter(o=>!o.done&&!o.cancelled&&!o.removedFromHistory&&(o.cars||[o.car]).some(v=>osNorm(v?.message||v?.mechanic||v?.tech)===osNorm(name))).length
   return tr(esc(name),active,'<div class="actions">'+rowAction('Editar','mechanicForm('+i+')')+rowAction('Remover','removeMechanic('+i+')')+'</div>')
  }).filter(Boolean)
  return head('Mecânicos','Cadastre os profissionais disponíveis nas ordens de serviço.',button('+ Novo mecânico','mechanicForm()'))+panel('Lista de mecânicos','', '<div class="toolbar">'+searchBox('Buscar mecânico...')+'</div>'+table(['Nome','Ordens em aberto','Ações'],rows,'Nenhum mecânico encontrado.'))
@@ -171,14 +171,14 @@ async function removeMechanic(index){
  save();await queue
  if(!conflict){render();toast('Mecânico removido.')}
 }
-function carsPage(){return head('Veículos','Consulte o histórico por placa ou proprietário.',button('+ Novo veículo','carForm()'))+panel('Veículos cadastrados','',searchBox('Buscar placa, modelo ou cliente...')+table(['Placa','Marca e modelo','Ano','Cliente','Ordens',''],db.cars.filter(c=>matches(c.plate,c.model,owner(c.customer))).map(c=>tr(esc(c.plate),esc([c.brand,c.model].filter(Boolean).join(' ')),esc(c.year),esc(owner(c.customer)),db.orders.filter(o=>(o.cars||[o.car]).some(v=>v.id===c.id)).length,rowAction('Editar',"carForm('"+c.id+"')")+' '+rowAction('Histórico',"historyCar('"+c.id+"')")))))}
-function historyCar(id){modal('Histórico do veículo',orderTable(db.orders.filter(o=>(o.cars||[o.car]).some(v=>v.id===id))))}
+function carsPage(){return head('Veículos','Consulte o histórico por placa ou proprietário.',button('+ Novo veículo','carForm()'))+panel('Veículos cadastrados','',searchBox('Buscar placa, modelo ou cliente...')+table(['Placa','Marca e modelo','Ano','Cliente','Ordens',''],db.cars.filter(c=>matches(c.plate,c.model,owner(c.customer))).map(c=>tr(esc(c.plate),esc([c.brand,c.model].filter(Boolean).join(' ')),esc(c.year),esc(owner(c.customer)),periodRows(db.orders).filter(o=>(o.cars||[o.car]).some(v=>v.id===c.id)).length,rowAction('Editar',"carForm('"+c.id+"')")+' '+rowAction('Histórico',"historyCar('"+c.id+"')")))))}
+function historyCar(id){modal('Histórico do veículo',orderTable(periodRows(db.orders).filter(o=>(o.cars||[o.car]).some(v=>v.id===id))))}
 function carForm(id,customer){if(!db.customers.length)return customerForm();let c=find(db.cars,id)||{};editForm(id?'Editar veículo':'Novo veículo',selectField('Cliente','customer',db.customers.map(x=>[x.id,x.name]),c.customer||customer)+field('Placa','plate',c.plate,'text','required maxlength="10"')+field('Marca','brand',c.brand)+field('Carro / modelo','model',c.model,'text','required')+field('Cor','color',c.color),f=>{f.plate=clean(f.plate);if(!f.model||!f.plate||db.cars.some(v=>v.plate===f.plate&&v.id!==id)){toast('Confira o modelo e a placa. A placa deve ser única.');return false}if(id)Object.assign(c,f);else db.cars.push({...f,id:uid()})})}
 let osCriteria={client:'',vehicle:'',mechanic:''},osDays=new Set()
 const osNorm=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim()
-function osMatches(o){
+function osMatches(o,range=periodRange()){
  const includes=(value,term)=>osNorm(value).includes(osNorm(term))
- if(osDays.size&&!osDays.has(o.date))return false
+ if(osDays.size?!osDays.has(o.date):!inRange(o.date,range))return false
  if(!includes(o.client.name,osCriteria.client))return false
  return (o.cars||[o.car]).some(v=>includes([carLabel(v),v.color].join(' '),osCriteria.vehicle)&&includes(v.message||v.tech||o.tech,osCriteria.mechanic))
 }
@@ -239,9 +239,10 @@ function openOSFilter(anchor,dates){
  draw()
 }
 function ordersPage(){
- const visible=db.orders.filter(o=>!o.removedFromHistory&&osMatches(o))
+ const range=periodRange()
+ const visible=db.orders.filter(o=>!o.removedFromHistory&&osMatches(o,range))
  let active=visible.filter(x=>!x.done&&!x.cancelled)
- return head('Ordens de serviço','Acompanhe os carros da entrada à entrega.',button('+ Nova ordem','newOrder()'))+'<div class="metrics">'+metric('Em aberto',active.length,'Veículos em atendimento','◷')+metric('Concluídas',visible.filter(x=>x.done).length,'Ordens finalizadas','✓')+metric('Valor em aberto',brl(active.reduce((s,x)=>s+x.total,0)),'Peças e mão de obra','$')+metric('Peças para repor',low().length,'No mínimo ou abaixo','◈')+'</div>'+panel('Histórico da oficina','', '<div class="toolbar">'+searchBox('Buscar OS, cliente ou placa...')+osTools()+'<div class="actions">'+['Todas','Abertas','Concluídas','Removidas'].map((s,i)=>rowAction(s,"filter='"+(i?s:'todos')+"';render()")).join('')+'</div></div>'+orderTable(db.orders.filter(o=>osMatches(o)&&!!o.removedFromHistory===(filter==='Removidas')&&matches(osNo(o),o.client.name,...(o.cars||[o.car]).map(carLabel))&&(filter==='todos'||filter==='Removidas'||!o.cancelled&&!!o.done===(filter==='Concluídas'))),true),filter==='todos'?'':tag(filter))
+ return head('Ordens de serviço','Acompanhe os carros da entrada à entrega.',button('+ Nova ordem','newOrder()'))+'<div class="metrics">'+metric('Em aberto',active.length,'Veículos em atendimento','◷')+metric('Concluídas',visible.filter(x=>x.done).length,'Ordens finalizadas','✓')+metric('Valor em aberto',brl(active.reduce((s,x)=>s+x.total,0)),'Peças e mão de obra','$')+metric('Peças para repor',low().length,'No mínimo ou abaixo','◈')+'</div>'+panel('Histórico da oficina','', '<div class="toolbar">'+searchBox('Buscar OS, cliente ou placa...')+osTools()+'<div class="actions">'+['Todas','Abertas','Concluídas','Removidas'].map((s,i)=>rowAction(s,"filter='"+(i?s:'todos')+"';render()")).join('')+'</div></div>'+orderTable(db.orders.filter(o=>osMatches(o,range)&&!!o.removedFromHistory===(filter==='Removidas')&&matches(osNo(o),o.client.name,...(o.cars||[o.car]).map(carLabel))&&(filter==='todos'||filter==='Removidas'||!o.cancelled&&!!o.done===(filter==='Concluídas'))),true),filter==='todos'?'':tag(filter))
 }
 function laborTotal(order){
  const isLabor=name=>osNorm(name).replace(/[\s-]+/g,' ')==='mao de obra'
@@ -347,7 +348,7 @@ async function saveWorkshop(form){
  }catch{error.textContent='Não foi possível salvar as configurações.'}
  finally{form.inert=false}
 }
-function settings(){return head('Configurações','Dados exibidos na impressão da ordem.')+panel('Identificação da oficina','', (typeof logoControls==='function'?logoControls():'')+'<form onsubmit="event.preventDefault();saveWorkshop(this)">'+field('Nome da oficina','empresa',db.name,'text','required')+field('CNPJ, endereço e telefone','contato',db.contact)+pixFields()+'<br><br><button class="button app-primary">Salvar</button></form><br>'+button('Baixar cópia dos dados','backup()','secondary')+(connected?button('Sair','signOut()','secondary'):'<p>Armazenamento local neste navegador.</p>'))}
+function settings(){return head('Configurações','Dados da oficina e preferências do sistema.',button('Delimitante padrão de data','dateControl()','secondary'))+'<p class="subtle">Período padrão · '+periodLabel()+'</p>'+panel('Identificação da oficina','', (typeof logoControls==='function'?logoControls():'')+'<form onsubmit="event.preventDefault();saveWorkshop(this)">'+field('Nome da oficina','empresa',db.name,'text','required')+field('CNPJ, endereço e telefone','contato',db.contact)+pixFields()+'<br><br><button class="button app-primary">Salvar</button></form><br>'+button('Baixar cópia dos dados','backup()','secondary')+(connected?button('Sair','signOut()','secondary'):'<p>Armazenamento local neste navegador.</p>'))}
 
 const money=n=>Math.round(n*100)/100
 function costLine(l){return money(l.qty*l.price-(l.discount||0))}
@@ -894,11 +895,11 @@ function paymentStatus(o){
  return '<span class="tag" style="background:#fee2e2;color:#991b1b;border:1px solid #fca5a5">Pendente</span>'
 }
 function payments(){
- const active=db.orders.filter(o=>!o.cancelled&&!o.removedFromPayments)
+ const active=periodRows(db.orders).filter(o=>!o.cancelled&&!o.removedFromPayments)
  const grossReceived=money(active.reduce((s,o)=>s+received(o),0))
  const wages=typeof wageGroups==='function'?generalPay():0
  const removed=filter==='Removidas'
- const list=db.orders.filter(o=>!o.cancelled&&!!o.removedFromPayments===removed&&matches(osNo(o),o.client.name,...(o.cars||[o.car]).map(carLabel)))
+ const list=periodRows(db.orders).filter(o=>!o.cancelled&&!!o.removedFromPayments===removed&&matches(osNo(o),o.client.name,...(o.cars||[o.car]).map(carLabel)))
  return head('Pagamentos','Registre os recebimentos de cada ordem de serviço.')+'<div class="metrics">'+metric('Recebido',brl(grossReceived),'Recebimentos das ordens ativas','$')+metric('A receber',brl(active.reduce((s,o)=>s+due(o),0)),'Saldo das ordens ativas','◷')+metric('Pagamentos gerais',brl(wages),'Mecânicos · pagos e a pagar','−')+metric('Saldo líquido',brl(money(grossReceived-wages)),'Recebido menos pagamentos dos mecânicos','=')+'</div>'+panel('Ordens de serviço','','<div class="toolbar">'+searchBox('Buscar cliente, OS ou placa...')+rowAction(removed?'Voltar para pagamentos':'Removidas',removed?"filter='todos';render()":"filter='Removidas';render()")+'</div>'+table(['Ordem','Cliente','Placa','Total','Recebido','Saldo','Situação',''],list.map(o=>tr(osNo(o),esc(o.client.name),(o.cars||[o.car]).map(v=>esc(v.plate)).join('<br>'),brl(o.total),brl(received(o)),brl(due(o)),paymentStatus(o),'<div class="actions">'+(removed?'':rowAction(due(o)?'Receber':'Histórico',"paymentForm('"+o.id+"')"))+rowAction(removed?'Restaurar':'Remover',"togglePaymentList('"+o.id+"')")+'</div>'))))
 }
 async function togglePaymentList(id){
