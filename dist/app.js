@@ -431,12 +431,21 @@ function wageGroups(){
 function generalPay(){
  return money([...wageGroups(),...periodRows(db.wageSettlements||[])].reduce((s,g)=>s+g.value,0))
 }
+function wageDates(){
+ return wageFilter.from||wageFilter.to?wageFilter:periodRange()
+}
+function changeWageDate(input){
+ const {from='',to=''}=wageDates()
+ wageFilter={person:wageFilter.person,from,to,[input.name]:input.value}
+ render()
+}
 function mechanicPayments(){
+ const dates=wageDates()
  const names=payNames()
  if(wageFilter.person&&(!names.includes(wageFilter.person)||!wageVisible(wageFilter.person)))wageFilter.person=''
  const groups=wageFilter.person?[wageGroup(wageFilter.person,wageFilter)]:wageGroups().map(g=>wageGroup(g.name,wageFilter))
  const add='<button class="button app-primary pay-add" title="Acrescentar mecânico" aria-label="Acrescentar mecânico" onclick="wageEditor()">+</button>'
- const filters='<div class="panel toolbar" style="align-items:end;margin-bottom:16px">'+mechanicSelect(wageFilter.person,'wageFilter.person=this.value;render()',names.filter(wageVisible))+field('Abertura da OS · de','from',wageFilter.from,'date','onchange="wageFilter.from=this.value;render()"')+field('Até','to',wageFilter.to,'date','onchange="wageFilter.to=this.value;render()"')+rowAction('Limpar filtros',"wageFilter={person:'',from:'',to:''};render()")+'</div>'
+ const filters='<div class="panel toolbar" style="align-items:end;margin-bottom:16px">'+mechanicSelect(wageFilter.person,'wageFilter.person=this.value;render()',names.filter(wageVisible))+field('Abertura da OS · de','from',dates.from||'','date','onchange="changeWageDate(this)"')+field('Até','to',dates.to||'','date','onchange="changeWageDate(this)"')+rowAction('Limpar filtros',"wageFilter={person:'',from:'',to:''};render()")+'</div>'
  const cards=groups.map(g=>{
   const i=names.indexOf(g.name),rule=g.rule
   const mode=!rule?'Defina a porcentagem ou o valor fixo':rule.mode==='percent'?rule.rate+'% da mão de obra':'Valor fixo por acerto · '+brl(rule.value)
