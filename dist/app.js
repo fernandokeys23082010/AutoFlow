@@ -211,38 +211,40 @@ function workshopHome(){
   ordens:'<rect x="4" y="4" width="16" height="18" rx="3"/><rect x="8" y="2" width="8" height="5" rx="1" fill="white"/><path d="M8 12h8m-8 5h6"/>'
  }
  const open=db.orders.filter(o=>!o.removedFromHistory&&!o.cancelled&&!o.done).length
- const tile=(key,count,label)=>`<button class="home-tile" onclick="openApp('${key}')"><span class="home-icon"><svg width="28" height="28" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true">${icons[key]}</svg><span aria-hidden="true">↗</span></span><strong>${titleOf(key)}</strong><em>${count}</em><small>${label}</small></button>`
+ const tile=(key,count,label)=>`<button class="home-tile" onclick="openApp('${key}')"><span class="home-icon"><svg width="28" height="28" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true">${icons[key]}</svg></span><strong>${titleOf(key)}</strong><em>${count}</em><small>${label}</small></button>`
  return `<style>
 
- .app-main:has(.home-grid){background:linear-gradient(145deg,#edf4f6,#f3f5f9 65%)}
- .app-main:has(.home-grid) .app-top{background:#ffffffdb;border-bottom:1px solid #dce5ec}
- .home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;max-width:1160px;margin:6px auto;color:#13283d}
- .home-grid .home-heading,.home-new{grid-column:1/-1}
- .home-grid .home-heading{display:flex;align-items:center;justify-content:space-between;gap:6px 18px;flex-wrap:wrap}
- .home-grid h1{font-size:clamp(26px,3vw,36px);letter-spacing:-.04em;margin:0;overflow-wrap:anywhere}
- .home-grid time{font-size:14px;color:#50677b;text-transform:capitalize}
- .home-grid button{font:inherit;cursor:pointer;text-align:left;border-radius:20px;padding:clamp(22px,2.4vw,34px);transition:box-shadow .2s,transform .2s,border-color .2s}
- .home-grid button:focus-visible{outline:3px solid #078378;outline-offset:4px}
- .home-grid .home-new{background:radial-gradient(ellipse at 81% 110%,#bd8625,transparent 39%),linear-gradient(112deg,#211a11,#78541d);color:white;display:flex;align-items:center;gap:20px;min-height:178px;border:none;overflow:hidden;position:relative;box-shadow:0 12px 26px -10px #61441466}
- .home-new:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#ffde9319 1px,transparent 1px),linear-gradient(90deg,#ffde9319 1px,transparent 1px);background-size:26px 26px;mask-image:linear-gradient(90deg,transparent 35%,black)}
- .home-grid .home-new b{background:#ffd577;color:#30200b;font:34px/54px Arial;border-radius:16px;width:54px;text-align:center;flex:none;box-shadow:0 4px 24px #ffc04844}
- .home-new strong{font-size:clamp(21px,2vw,29px);letter-spacing:-.025em;line-height:1.25;max-width:51%}
- .home-new svg{position:absolute;right:4%;width:35%;max-height:80%;color:#ffdf93;filter:drop-shadow(0 0 7px #ffc04855)}
- .home-grid .home-tile{--accent:#275fc6;--wash:#eaf2ff;background:#fff;color:#152a41;border:1px solid #dee7ee;display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;box-shadow:0 2px 4px #17344a05,0 9px 22px -10px #21395b20}
- .home-tile:nth-of-type(3){--accent:#07796e;--wash:#dcf7f0}
- .home-tile:nth-of-type(4){--accent:#a3560c;--wash:#fff2d9}
- .home-tile:nth-of-type(5){--accent:#6950b9;--wash:#f0ebff}
- .home-grid .home-icon{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;font-size:22px;color:#64798e}
- .home-grid .home-icon svg{color:var(--accent);background:var(--wash);border-radius:14px;padding:11px;width:48px;height:48px}
- .home-tile strong{font-size:clamp(18px,1.6vw,22px);letter-spacing:-.02em;line-height:1.3}
- .home-tile small{font-size:14px;color:#53677b}
- .home-tile em{grid-column:2;grid-row:2/4;line-height:1;font-family:inherit;font-weight:700;font-size:clamp(30px,3vw,42px);font-style:normal;color:var(--accent);letter-spacing:-.04em}
- @media(hover:hover){.home-grid button:hover{transform:translateY(-3px);box-shadow:0 15px 28px -10px #14365340}
- .home-grid button.home-tile:hover{background-color:white!important;border-color:var(--accent)}}
- @media(max-width:670px){.home-grid{gap:12px;grid-template-columns:1fr}.home-grid .home-heading{display:grid}.home-new svg{display:none}.home-new strong{max-width:none}.home-grid .home-new{min-height:114px;gap:14px}.home-grid button{padding:18px;border-radius:16px}.home-grid .home-tile{grid-template-columns:auto 1fr auto;gap:3px 12px}.home-grid .home-icon{grid-column:1;grid-row:1/3;margin:0}.home-icon span{display:none}.home-tile em{grid-column:3;grid-row:1/3}.home-tile small{font-size:13px}}
+
+ .app-main:has(.home-grid){background:#0d0e11}
+ .app-main:has(.home-grid) .app-top{background:#131417;border-bottom:1px solid #353125}
+ .app-main:has(.home-grid) .crumb{color:#ccc9c0}
+ .home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;max-width:1220px;margin:6px auto;padding:clamp(20px,3.4vw,48px);color:#f7f5ef;background:radial-gradient(ellipse at 94% 8%,#d7a72614,transparent 39%),linear-gradient(145deg,#1d2025,#141519 80%);border:1px solid #48412b;border-radius:21px;box-shadow:0 24px 55px #0006;position:relative}
+ .home-grid:before{content:"";position:absolute;top:0;left:6%;width:88%;height:2px;background:linear-gradient(90deg,transparent,#d4af45,transparent)}
+ .home-grid .home-heading,.home-new,.home-grid h2{grid-column:1/-1}
+ .home-grid .home-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+ .home-grid h1{font:700 13px/1.5 monospace;text-transform:uppercase;letter-spacing:.14em;margin:0;overflow-wrap:anywhere;color:#e2c984}
+ .home-grid time{font-size:13px;color:#c0bfb9;text-transform:capitalize}
+ .home-grid button{font:inherit;cursor:pointer;text-align:left;transition:box-shadow .2s,transform .2s,border-color .2s}
+ .home-grid button:focus-visible{outline:3px solid #ffdc72;outline-offset:4px}
+ .home-grid .home-new{background:none;color:#faf9f4;display:flex;flex-direction:column;align-items:flex-start;gap:26px;justify-content:center;min-height:190px;border:none;position:relative;padding:0}
+ .home-grid .home-new b{background:linear-gradient(115deg,#ffe17d,#cea42e);color:#1c170c;font:700 15px/48px Arial;border-radius:26px;padding:0 24px;box-shadow:0 6px 24px #dcb33627;order:2}
+ .home-new strong{font-size:clamp(32px,3.55vw,54px);letter-spacing:-.045em;line-height:1.09;max-width:57%}
+ .home-new strong span{color:#f2d36e}
+ .home-new svg{position:absolute;right:0;width:40%;max-height:100%;color:#efd280;filter:drop-shadow(0 0 10px #ecbf5433)}
+ .home-grid h2{font-size:21px;letter-spacing:-.02em;margin:14px 0 0;color:#faf9f4}
+ .home-grid .home-tile{background:linear-gradient(110deg,#242226,#191a1e);color:#faf9f5;border:1px solid #685932;border-radius:16px;padding:22px;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:4px 16px;box-shadow:0 9px 19px -7px #0009,inset 0 1px #ffffff05}
+ .home-grid .home-icon{grid-column:1;grid-row:1/3;display:flex}
+ .home-grid .home-icon svg{color:#e7c472;background:#c0983930;border-radius:13px;padding:11px;width:48px;height:48px}
+ .home-tile strong{font-size:18px;letter-spacing:-.02em;line-height:1.3}
+ .home-tile small{font-size:14px;color:#c6c5c3}
+ .home-tile em{grid-column:3;grid-row:1/3;font:700 30px/1 Arial;color:#efd078}
+ @media(hover:hover){.home-grid button.home-tile:hover{transform:translateY(-2px);box-shadow:0 14px 24px -9px #000b;background-color:#24221d!important;border-color:#e1bf60;color:white}
+ .home-grid .home-new:hover b{box-shadow:0 6px 30px #ffce4855}}
+ @media(max-width:800px){.home-grid{grid-template-columns:1fr;gap:13px}.home-grid .home-tile{padding:16px;gap:4px 12px}.home-tile strong{font-size:16px}.home-tile small{font-size:13px}}
+ @media(max-width:560px){.home-grid .home-new{gap:16px;align-items:center;text-align:center;padding-top:10px}.home-new svg{position:static;width:78%;max-width:250px}.home-new strong{max-width:none;font-size:30px}.home-grid .home-heading{justify-content:center}.home-grid .home-tile{padding:13px;gap:4px 9px}.home-grid .home-icon svg{width:38px;height:38px;padding:8px}.home-tile em{font-size:24px}}
  @media(prefers-reduced-motion:reduce){.home-grid button{transition:none;transform:none!important}}
  </style><div class="home-grid"><div class="home-heading"><h1>${esc(db.name)}</h1><time>${new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"})}</time></div>
- <button class="home-new" onclick="newOrder()"><b aria-hidden="true">+</b><strong>Criar nova ordem de serviço</strong>
+ <button class="home-new" onclick="newOrder()"><strong>Criar nova <span>ordem de serviço</span></strong><b>＋ Nova OS</b>
  <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 150" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
  <defs><pattern id="lancerMesh" width="6" height="4" patternUnits="userSpaceOnUse"><path d="M0 2L3 0 6 2 3 4Z" stroke="#93713c" stroke-width=".6"/></pattern></defs>
  <g id="lancerSide">
@@ -259,6 +261,7 @@ function workshopHome(){
  <path d="M118 96H242L246 108H114Z" fill="#19130b" stroke="#a77c37" stroke-width="1"/>
  <path d="M180 80l4 7-4 7-4-7zM180 94h-8l-4 7h8zM180 94h8l4 7h-8z" fill="#fff0be" stroke="none"/>
  </svg></button>
+ <h2>Acesso rápido</h2>
  ${tile('clientes',db.customers.length,db.customers.length===1?'cliente cadastrado':'clientes cadastrados')}
  ${tile('carros',db.cars.length,db.cars.length===1?'veículo cadastrado':'veículos cadastrados')}
  ${tile('produtos',db.products.length,db.products.length===1?'peça cadastrada':'peças cadastradas')}
