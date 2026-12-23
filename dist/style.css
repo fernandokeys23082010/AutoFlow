@@ -154,3 +154,11 @@
  .dialog .paper .cart-total span{color:var(--silver)}
  .dialog .paper .sign{border-color:#858b96;padding-top:6px}
 }
+@media screen {
+ #studio .osfoot button[data-fn="save"]{
+  background:#f5f8fc!important;color:#080b10!important;border:1px solid #fff;
+  box-shadow:0 0 12px #e1ebff33;font-weight:750;opacity:1
+ }
+ #studio .osfoot button[data-fn="save"]:enabled:hover{background:#fff!important;box-shadow:0 0 16px #e1ebff66}
+ #studio .osfoot button[data-fn="save"]:disabled{background:#c0c6cf!important;color:#333942!important;box-shadow:none}
+}
