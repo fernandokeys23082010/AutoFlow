@@ -91,7 +91,7 @@ function bindVehicles(form){
  let version=0
  function options(el,items,placeholder,selected){
   const list=[...items].sort(vehicleSort.compare)
-  el.replaceChildren(new Option(placeholder,''),...list.map(v=>new Option(v,v)))
+  el.replaceChildren(new Option(placeholder,''),...list.map(v=>new Option(v.toLocaleUpperCase("pt-BR"),v)))
   el.value=list.includes(selected)?selected:''
  }
  function models(value='',old='',loading=false){
