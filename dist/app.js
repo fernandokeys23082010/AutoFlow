@@ -211,30 +211,41 @@ function workshopHome(){
   ordens:'<rect x="4" y="4" width="16" height="18" rx="3"/><rect x="8" y="2" width="8" height="5" rx="1" fill="white"/><path d="M8 12h8m-8 5h6"/>'
  }
  const open=db.orders.filter(o=>!o.removedFromHistory&&!o.cancelled&&!o.done).length
- const tile=(key,count,label)=>`<button class="home-tile" onclick="openApp('${key}')"><span class="home-icon"><svg width="28" height="28" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true">${icons[key]}</svg><span aria-hidden="true">↗</span></span><strong>${titleOf(key)}</strong><small>${count} ${label}</small></button>`
+ const tile=(key,count,label)=>`<button class="home-tile" onclick="openApp('${key}')"><span class="home-icon"><svg width="28" height="28" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" fill="none" aria-hidden="true">${icons[key]}</svg><span aria-hidden="true">↗</span></span><strong>${titleOf(key)}</strong><em>${count}</em><small>${label}</small></button>`
  return `<style>
- .home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;max-width:1250px;margin:0 auto}
- .home-grid h1{font-size:clamp(25px,3vw,34px);margin:0;overflow-wrap:anywhere}
- .home-grid button{font:inherit;text-align:left;border-radius:16px;padding:clamp(18px,2.4vw,32px);transition:box-shadow .18s,transform .18s}
- .home-grid button:hover{box-shadow:0 6px 18px #0001;transform:translateY(-2px)}
- .home-grid button:focus-visible{outline:3px solid #777;outline-offset:3px}
- .home-grid h1,.home-new{grid-column:1/-1}
- .home-new{background:#101010;color:white;display:flex;align-items:center;gap:18px;min-height:145px;border:none;overflow:hidden;position:relative}
- .home-new b{background:white;color:#111;font:30px/48px Arial;border-radius:12px;width:48px;text-align:center;flex:none}
- .home-new strong{font-size:clamp(20px,2vw,28px);line-height:1.25;max-width:54%}
- .home-new svg{position:absolute;right:3%;width:34%;max-height:90%;color:#aaa}
- .home-tile{background:white;color:#111;border:1px solid #ddd;display:grid;gap:4px}
- .home-icon{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px;font-size:22px;color:#777}
- .home-icon svg{color:#111}
- .home-tile strong{font-size:clamp(17px,1.6vw,22px);line-height:1.3}
- .home-tile small{font-size:14px;color:#555}
- @media(max-width:600px){.home-grid{gap:10px}.home-new svg{display:none}.home-new strong{max-width:none}.home-new{min-height:108px}.home-grid button{padding:15px}.home-tile small{font-size:12px}}
- @media(max-width:360px){.home-grid{grid-template-columns:1fr}}
- </style><div class="home-grid"><h1>${esc(db.name)}</h1>
+
+ .app-main:has(.home-grid){background:linear-gradient(145deg,#edf4f6,#f3f5f9 65%)}
+ .app-main:has(.home-grid) .app-top{background:#ffffffdb;border-bottom:1px solid #dce5ec}
+ .home-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;max-width:1160px;margin:6px auto;color:#13283d}
+ .home-grid .home-heading,.home-new{grid-column:1/-1}
+ .home-grid .home-heading{display:flex;align-items:center;justify-content:space-between;gap:6px 18px;flex-wrap:wrap}
+ .home-grid h1{font-size:clamp(26px,3vw,36px);letter-spacing:-.04em;margin:0;overflow-wrap:anywhere}
+ .home-grid time{font-size:14px;color:#50677b;text-transform:capitalize}
+ .home-grid button{font:inherit;cursor:pointer;text-align:left;border-radius:20px;padding:clamp(22px,2.4vw,34px);transition:box-shadow .2s,transform .2s,border-color .2s}
+ .home-grid button:focus-visible{outline:3px solid #078378;outline-offset:4px}
+ .home-grid .home-new{background:radial-gradient(ellipse at 81% 110%,#147778,transparent 39%),linear-gradient(112deg,#0d1c32,#123751);color:white;display:flex;align-items:center;gap:20px;min-height:178px;border:none;overflow:hidden;position:relative;box-shadow:0 12px 26px -10px #102f5080}
+ .home-new:before{content:"";position:absolute;inset:0;background-image:linear-gradient(#abfaff15 1px,transparent 1px),linear-gradient(90deg,#abfaff15 1px,transparent 1px);background-size:26px 26px;mask-image:linear-gradient(90deg,transparent 35%,black)}
+ .home-grid .home-new b{background:#64edce;color:#103544;font:34px/54px Arial;border-radius:16px;width:54px;text-align:center;flex:none;box-shadow:0 4px 24px #35ffd332}
+ .home-new strong{font-size:clamp(21px,2vw,29px);letter-spacing:-.025em;line-height:1.25;max-width:51%}
+ .home-new svg{position:absolute;right:4%;width:35%;max-height:80%;color:#93eae4;filter:drop-shadow(0 0 7px #5ef3dd45)}
+ .home-grid .home-tile{--accent:#275fc6;--wash:#eaf2ff;background:#fff;color:#152a41;border:1px solid #dee7ee;display:grid;grid-template-columns:1fr auto;align-items:center;gap:4px 12px;box-shadow:0 2px 4px #17344a05,0 9px 22px -10px #21395b20}
+ .home-tile:nth-of-type(3){--accent:#07796e;--wash:#dcf7f0}
+ .home-tile:nth-of-type(4){--accent:#a3560c;--wash:#fff2d9}
+ .home-tile:nth-of-type(5){--accent:#6950b9;--wash:#f0ebff}
+ .home-grid .home-icon{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;margin-bottom:16px;font-size:22px;color:#64798e}
+ .home-grid .home-icon svg{color:var(--accent);background:var(--wash);border-radius:14px;padding:11px;width:48px;height:48px}
+ .home-tile strong{font-size:clamp(18px,1.6vw,22px);letter-spacing:-.02em;line-height:1.3}
+ .home-tile small{font-size:14px;color:#53677b}
+ .home-tile em{grid-column:2;grid-row:2/4;line-height:1;font-family:inherit;font-weight:700;font-size:clamp(30px,3vw,42px);font-style:normal;color:var(--accent);letter-spacing:-.04em}
+ @media(hover:hover){.home-grid button:hover{transform:translateY(-3px);box-shadow:0 15px 28px -10px #14365340}
+ .home-grid button.home-tile:hover{background-color:white!important;border-color:var(--accent)}}
+ @media(max-width:670px){.home-grid{gap:12px;grid-template-columns:1fr}.home-grid .home-heading{display:grid}.home-new svg{display:none}.home-new strong{max-width:none}.home-grid .home-new{min-height:114px;gap:14px}.home-grid button{padding:18px;border-radius:16px}.home-grid .home-tile{grid-template-columns:auto 1fr auto;gap:3px 12px}.home-grid .home-icon{grid-column:1;grid-row:1/3;margin:0}.home-icon span{display:none}.home-tile em{grid-column:3;grid-row:1/3}.home-tile small{font-size:13px}}
+ @media(prefers-reduced-motion:reduce){.home-grid button{transition:none;transform:none!important}}
+ </style><div class="home-grid"><div class="home-heading"><h1>${esc(db.name)}</h1><time>${new Date().toLocaleDateString("pt-BR",{weekday:"long",day:"numeric",month:"long"})}</time></div>
  <button class="home-new" onclick="newOrder()"><b aria-hidden="true">+</b><strong>Criar nova ordem de serviço</strong>
  <svg viewBox="0 0 360 128" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true">
  <path id="autoHalf" d="M180 8Q110 8 95 14L69 49 46 43Q26 43 35 53L57 58 45 72 44 105Q45 114 56 114H180M56 114v7h37v-7M180 16L104 19 80 50 180 48M57 67l58 9 10 10-57-5zM180 74h-48l12 31h36M85 57l45 10h50M62 104h44l-5-11H62z"/>
- <use href="#autoHalf" transform="translate(360 0) scale(-1 1)"/><path d="M150 84h60m-57 9h54" stroke="#666"/></svg></button>
+ <use href="#autoHalf" transform="translate(360 0) scale(-1 1)"/><path d="M150 84h60m-57 9h54" stroke="#7ac4d2"/><path d="M61 70l53 8 6 5M299 70l-53 8-6 5" stroke="#dbfffa" stroke-width="4" style="filter:drop-shadow(0 0 5px #54ffdf)"/></svg></button>
  ${tile('clientes',db.customers.length,db.customers.length===1?'cliente cadastrado':'clientes cadastrados')}
  ${tile('carros',db.cars.length,db.cars.length===1?'veículo cadastrado':'veículos cadastrados')}
  ${tile('produtos',db.products.length,db.products.length===1?'peça cadastrada':'peças cadastradas')}
